@@ -265,4 +265,53 @@ export const SMS_CORPUS: CorpusCase[] = [
     text: 'HDFC Bank: Rs.99.99 debited from a/c XX4321 on 05-12-26 to VPA youtube@okhdfcbank. Avl bal Rs.1,000.01',
     expect: { kind: 'expense', amount: 99.99, merchantIncludes: 'youtube@okhdfcbank', paymentMode: 'UPI', accountLast4: '4321', date: '2026-12-05' },
   },
+
+  // --- Short SMS / balance-adjacent (amount window edge cases) ---
+  {
+    id: 'short-avl-bal-adjacent',
+    text: 'Rs.500 debited. Avl Bal Rs.10,000',
+    expect: { kind: 'expense', amount: 500 },
+  },
+  {
+    id: 'balance-first-then-spend',
+    text: 'Avl Bal Rs.25,000. SBI: Rs.350 spent at ZOMATO from A/C XX7788 via UPI on 5 Dec',
+    expect: { kind: 'expense', amount: 350, merchantIncludes: 'ZOMATO', paymentMode: 'UPI', accountLast4: '7788' },
+  },
+  {
+    id: 'limit-first-then-spend',
+    text: 'Avl limit INR 1,20,000. ICICI Bank Credit Card XX5566 spent INR 2,499.00 at FLIPKART on 05/12/2026',
+    expect: { kind: 'expense', amount: 2499, merchantIncludes: 'FLIPKART', paymentMode: 'credit card', accountLast4: '5566', date: '2026-12-05' },
+  },
+  {
+    id: 'last4-not-amount',
+    text: 'HDFC: debited Rs.90 from a/c XX4321 at CAFE LOCAL on 05-12-26. Avl bal Rs.9,000',
+    expect: { kind: 'expense', amount: 90, merchantIncludes: 'CAFE', accountLast4: '4321', date: '2026-12-05' },
+  },
+
+  // --- Declined / scheduled — must not become expenses ---
+  {
+    id: 'declined-txn',
+    text: 'HDFC Bank: Txn of Rs.2,000.00 on Card XX8899 at AMAZON PAY declined on 05-12-26. Insufficient funds.',
+    expect: { kind: 'unknown' },
+  },
+  {
+    id: 'failed-upi',
+    text: 'PhonePe: Payment of Rs.500 to merchant@ybl failed. UPI Ref 121212121212',
+    expect: { kind: 'unknown' },
+  },
+  {
+    id: 'reversed-txn',
+    text: 'Axis Bank: Transaction of Rs.1,200.00 at D MART on 05-12-26 has been reversed. Card XX6677',
+    expect: { kind: 'unknown' },
+  },
+  {
+    id: 'emi-auto-debit-reminder',
+    text: 'SBI: EMI of Rs.8,500 will be auto-debited from A/C XX7788 on 10-12-26. Please maintain balance.',
+    expect: { kind: 'unknown' },
+  },
+  {
+    id: 'mandate-reminder',
+    text: 'ICICI Bank: Your mandate for Rs.199.00 towards NETFLIX is due on 08-12-26. A/c XX2211',
+    expect: { kind: 'unknown' },
+  },
 ];

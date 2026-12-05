@@ -1,8 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { parseTransactionSms } from './rulesParser';
 import { SMS_CORPUS } from './corpus';
 import { parseIndianAmount, extractTransactionAmount } from './amount';
 import { extractTransactionDate } from './dates';
+import { classifyMessage } from './classify';
+import { toLocalDateString } from '@/lib/date';
 
 const NOW = new Date(2026, 11, 5, 12, 0, 0); // 5 Dec 2026
 
@@ -18,11 +20,37 @@ describe('parseIndianAmount', () => {
   });
 });
 
-describe('extractTransactionAmount avoids balance', () => {
+describe('extractTransactionAmount', () => {
   it('picks txn amount not avl bal', () => {
     const text =
       'SBI: Rs.90.00 debited from A/C XX7788 on 05-12-26 for txn at ZEITO. Avl Bal Rs.50,000.00';
     expect(extractTransactionAmount(text)).toBe(90);
+  });
+
+  it('keeps short SMS txn when Avl Bal is adjacent', () => {
+    expect(extractTransactionAmount('Rs.500 debited. Avl Bal Rs.10,000')).toBe(500);
+  });
+
+  it('skips leading Avl Bal and picks the spend', () => {
+    expect(
+      extractTransactionAmount(
+        'Avl Bal Rs.25,000. SBI: Rs.350 spent at ZOMATO from A/C XX7788 via UPI'
+      )
+    ).toBe(350);
+  });
+
+  it('skips leading Avl limit and picks the spend', () => {
+    expect(
+      extractTransactionAmount(
+        'Avl limit INR 1,20,000. Card XX5566 spent INR 2,499.00 at FLIPKART'
+      )
+    ).toBe(2499);
+  });
+
+  it('never treats account last-4 as the amount', () => {
+    expect(
+      extractTransactionAmount('debited Rs.90 from a/c XX4321 at CAFE LOCAL. Avl bal Rs.9,000')
+    ).toBe(90);
   });
 });
 
@@ -35,6 +63,18 @@ describe('extractTransactionDate', () => {
     ['on 5 Dec', '2026-12-05'],
   ])('parses %s', (fragment, expected) => {
     expect(extractTransactionDate(`paid ${fragment}`, NOW)).toBe(expected);
+  });
+});
+
+describe('classifyMessage rejects non-expenses', () => {
+  it.each([
+    ['HDFC: Txn of Rs.2,000 on Card XX8899 at AMAZON declined. Insufficient funds.'],
+    ['PhonePe: Payment of Rs.500 to merchant@ybl failed.'],
+    ['Axis: Transaction of Rs.1,200 at D MART has been reversed.'],
+    ['SBI: EMI of Rs.8,500 will be auto-debited from A/C XX7788 on 10-12-26.'],
+    ['ICICI: Your mandate for Rs.199 towards NETFLIX is due on 08-12-26.'],
+  ])('rejects %s', text => {
+    expect(classifyMessage(text).kind).toBe('unknown');
   });
 });
 
@@ -73,5 +113,23 @@ describe('parseTransactionSms corpus', () => {
     }
 
     expect(result.raw).toBe(c.text.trim());
+  });
+});
+
+describe('parseTransactionSms date fallback', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('falls back to today in local time when SMS has no date', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 2, 18, 9, 30, 0));
+    const result = parseTransactionSms(
+      'HDFC Bank: Rs.120.00 debited from a/c XX4321 to VPA chai@okhdfcbank. Avl bal Rs.1,000.00',
+      new Date()
+    );
+    expect(result.kind).toBe('expense');
+    expect(result.date).toBe(toLocalDateString(new Date()));
+    expect(result.date).toBe('2026-03-18');
   });
 });

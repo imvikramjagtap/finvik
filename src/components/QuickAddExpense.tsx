@@ -21,7 +21,7 @@ type AutoField = 'amount' | 'description' | 'category' | 'paymentMode' | 'date';
 
 export function QuickAddExpense() {
   const { addExpense, categories, paymentModes, expenses, quickAddOpen, closeQuickAdd } = useAppStore();
-  const { format } = useMoney();
+  const { format, privateMode } = useMoney();
 
   const [currentStep, setCurrentStep] = useState<Step>('AMOUNT');
   const [, setDirection] = useState<'next' | 'prev'>('next');
@@ -510,15 +510,27 @@ export function QuickAddExpense() {
                         Amount
                         {autoFields.has('amount') && <AutoFilledBadge />}
                       </label>
-                      <input
-                        type="number"
-                        value={amount}
-                        onChange={e => {
-                          setAmount(e.target.value);
-                          clearAuto('amount');
-                        }}
-                        className="w-full min-h-11 bg-app-muted border border-app-border rounded-lg px-3 py-2 text-sm text-app-fg focus:outline-none focus:ring-1 focus:ring-violet-500"
-                      />
+                      {privateMode ? (
+                        <div
+                          data-testid="smart-entry-amount-private"
+                          className="flex items-center justify-between w-full min-h-11 bg-app-muted border border-app-border rounded-lg px-3 py-2 text-sm text-[hsl(215,20%,45%)]"
+                        >
+                          <span>••••••</span>
+                          <span className="text-[10px] text-violet-400 font-semibold uppercase tracking-wider">
+                            Private Mode Active
+                          </span>
+                        </div>
+                      ) : (
+                        <input
+                          type="number"
+                          value={amount}
+                          onChange={e => {
+                            setAmount(e.target.value);
+                            clearAuto('amount');
+                          }}
+                          className="w-full min-h-11 bg-app-muted border border-app-border rounded-lg px-3 py-2 text-sm text-app-fg focus:outline-none focus:ring-1 focus:ring-violet-500"
+                        />
+                      )}
                     </div>
                     <div className="space-y-1">
                       <label className="text-xs text-[hsl(215,20%,45%)] font-medium">

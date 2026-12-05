@@ -9,6 +9,12 @@ const PROMO_RE =
 const BALANCE_ONLY_RE =
   /\b(?:avl|avail(?:able)?)\s*(?:bal(?:ance)?|bal\.?)|your\s+(?:a\/c|account)\s+balance\s+is\b/i;
 
+const FAILED_TXN_RE =
+  /\b(?:declined|failed|unsuccessful|reversed|txn\s+(?:declined|failed|reversed)|transaction\s+(?:declined|failed|reversed|unsuccessful)|payment\s+(?:declined|failed|unsuccessful))\b/i;
+
+const SCHEDULED_DEBIT_RE =
+  /\b(?:will\s+be\s+auto[\s-]?debited|auto[\s-]?debit(?:ed)?(?:\s+on|\s+for)?|mandate\b|emi\s+(?:due|reminder|of|for)|standing\s+instruction|upcoming\s+(?:emi|debit)|due\s+(?:on|by)\s+\d)\b/i;
+
 const CREDIT_RE =
   /\b(?:credited|credit(?:ed)?\s+to|refund(?:ed)?|received|deposited|money\s+received|has\s+been\s+credited|neft\s+cr|imps\s+cr|upi\/cr)\b/i;
 
@@ -33,6 +39,22 @@ export function classifyMessage(text: string): MessageClass {
       kind: 'unknown',
       message: 'That looks like an OTP message. finvik only tracks expenses from debit SMS.',
       confidence: 0.95,
+    };
+  }
+
+  if (FAILED_TXN_RE.test(trimmed)) {
+    return {
+      kind: 'unknown',
+      message: 'That looks like a declined, failed, or reversed transaction — nothing to save.',
+      confidence: 0.93,
+    };
+  }
+
+  if (SCHEDULED_DEBIT_RE.test(trimmed)) {
+    return {
+      kind: 'unknown',
+      message: 'That looks like an EMI, mandate, or upcoming auto-debit reminder, not a completed spend.',
+      confidence: 0.92,
     };
   }
 

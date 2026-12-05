@@ -60,7 +60,7 @@ describe('QuickAddExpense smart entry', () => {
     ).toBeTruthy();
   });
 
-  it('masks amount in preview when private mode is on', async () => {
+  it('masks amount input and preview when private mode is on', async () => {
     useAppStore.setState({ privateMode: true });
     const user = userEvent.setup();
     render(<QuickAddExpense />);
@@ -71,6 +71,11 @@ describe('QuickAddExpense smart entry', () => {
       expect(screen.getByText(/review & edit before saving/i)).toBeTruthy();
     });
 
-    expect(screen.getByText(/••••/)).toBeTruthy();
+    const privateAmount = screen.getByTestId('smart-entry-amount-private');
+    expect(privateAmount).toBeTruthy();
+    expect(privateAmount.textContent).toContain('••••••');
+    expect(privateAmount.textContent).toMatch(/private mode active/i);
+    expect(screen.queryByDisplayValue('450')).toBeNull();
+    expect(screen.getAllByText(/••••/).length).toBeGreaterThanOrEqual(2);
   });
 });
