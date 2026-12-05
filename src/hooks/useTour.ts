@@ -24,14 +24,22 @@ function makeDriver(steps: DriveStep[], onComplete?: () => void) {
 // ─────────────────────────────────────────────
 // WELCOME TOUR — runs once after onboarding
 // ─────────────────────────────────────────────
+function existingSteps(steps: DriveStep[]): DriveStep[] {
+  return steps.filter(step => {
+    if (!step.element) return true;
+    if (typeof step.element === 'string') return !!document.querySelector(step.element);
+    return true;
+  });
+}
+
 export function startWelcomeTour() {
   localStorage.setItem(TOUR_SEEN_KEY, 'true');
 
-  const driverObj = makeDriver([
+  const steps = existingSteps([
     {
       element: '#driver-add-expense',
       popover: {
-        title: '👋 Welcome to FinVik!',
+        title: 'Welcome to FinVik!',
         description:
           'This is your quick add panel. Log a spend in seconds — just answer a few questions one at a time.',
         side: 'right',
@@ -41,7 +49,7 @@ export function startWelcomeTour() {
     {
       element: '#driver-stats-row',
       popover: {
-        title: '📊 Your month at a glance',
+        title: 'Your month at a glance',
         description:
           'See your total spend, remaining balance, and transaction count for the current month — always up to date.',
         side: 'bottom',
@@ -51,7 +59,7 @@ export function startWelcomeTour() {
     {
       element: '#driver-budget-cards',
       popover: {
-        title: '🧮 50 / 30 / 20 Budget Tracking',
+        title: '50 / 30 / 20 Budget Tracking',
         description:
           'Three cards track your Needs, Wants, and Savings separately. Color changes to red when you go over budget.',
         side: 'top',
@@ -61,7 +69,7 @@ export function startWelcomeTour() {
     {
       element: '#driver-nav-sidebar',
       popover: {
-        title: '🗂 Navigation',
+        title: 'Navigation',
         description:
           'Each tab shows a different view — Insights for trends and breakdowns, Weekly for limits, Calendar to see spending by day.',
         side: 'right',
@@ -71,7 +79,7 @@ export function startWelcomeTour() {
     {
       element: '#driver-theme-toggle',
       popover: {
-        title: '🌙 Light & Dark Mode',
+        title: 'Light & Dark Mode',
         description: 'Switch between light and dark mode here anytime.',
         side: 'top',
         align: 'start',
@@ -80,9 +88,9 @@ export function startWelcomeTour() {
     {
       element: '#driver-private-toggle',
       popover: {
-        title: '🔒 Private Mode',
-          description:
-            'Hides money amounts across the app — great for sharing your screen. Percentages and progress bars remain visible.',
+        title: 'Private Mode',
+        description:
+          'Hides money amounts across the app — great for sharing your screen. Percentages and progress bars remain visible.',
         side: 'top',
         align: 'start',
       },
@@ -90,7 +98,7 @@ export function startWelcomeTour() {
     {
       element: '#driver-settings-nav',
       popover: {
-        title: '⚙️ Settings',
+        title: 'Settings',
         description:
           'Update your monthly salary, tweak the budget split, or manage categories and payment methods anytime.',
         side: 'right',
@@ -99,7 +107,11 @@ export function startWelcomeTour() {
     },
   ]);
 
-  driverObj.drive();
+  makeDriver(
+    steps.length
+      ? steps
+      : [{ popover: { title: 'Welcome to FinVik', description: 'Use the bottom nav and Add button to get started.' } }]
+  ).drive();
 }
 
 export function hasSeenTour(): boolean {
@@ -359,34 +371,41 @@ function startSettingsTour(navigate: (path: string) => void) {
 function startPrivateModeTour(navigate: (path: string) => void) {
   navigate('/');
   setTimeout(() => {
-    makeDriver([
-      {
-        element: '#driver-private-toggle',
+    const toggle =
+      (document.querySelector('#driver-private-toggle') as Element | null) ||
+      (document.querySelector('#driver-private-toggle-mobile') as Element | null);
+
+    const steps: DriveStep[] = [];
+    if (toggle) {
+      steps.push({
+        element: toggle,
         popover: {
-          title: '🔒 Private Mode Toggle',
+          title: 'Private Mode Toggle',
           description:
-            'Tap this to activate Private Mode. All absolute income and budget figures are immediately hidden.',
-          side: 'top',
+            'Tap this to activate Private Mode. Money amounts across the app are immediately hidden.',
+          side: 'bottom',
         },
-      },
-      {
+      });
+    }
+    if (document.querySelector('#driver-stats-row')) {
+      steps.push({
         element: '#driver-stats-row',
         popover: {
-          title: '🙈 What gets hidden',
+          title: 'What gets hidden',
           description:
             'Salary, spent totals, ledger amounts, budgets, charts, and calendar figures are replaced with ••••. Percentages and progress bars remain visible.',
           side: 'bottom',
         },
-      },
-      {
-        element: '#driver-theme-toggle',
+      });
+    }
+    if (steps.length === 0) {
+      steps.push({
         popover: {
-          title: '✅ Still works normally',
-          description:
-            'Everything else — adding expenses, navigation, analytics charts — works normally in Private Mode.',
-          side: 'top',
+          title: 'Private Mode',
+          description: 'Use the eye icon in the header or sidebar to hide money amounts while sharing your screen.',
         },
-      },
-    ]).drive();
+      });
+    }
+    makeDriver(steps).drive();
   }, 400);
 }

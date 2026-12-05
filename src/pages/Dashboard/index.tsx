@@ -5,7 +5,7 @@ import { QuickAddExpense } from '@/components/QuickAddExpense';
 import { ExpenseDialog } from '@/components/ExpenseDialog';
 import { calcBudgetSummaries, getCurrentMonth, getMonthLabel } from '@/lib/calculations/budget';
 import { formatDate, cn } from '@/lib/utils';
-import { Wallet, Search, Trash2, Edit2, Receipt } from 'lucide-react';
+import { Wallet, Search, Trash2, Edit2, Receipt, Filter, ChevronDown } from 'lucide-react';
 import type { Expense } from '@/types';
 import { hasSeenTour } from '@/hooks/useTour';
 import { TourPromptDialog } from '@/components/TourPromptDialog';
@@ -27,6 +27,7 @@ export default function Dashboard() {
   const [filterStart, setFilterStart] = useState('');
   const [filterEnd, setFilterEnd] = useState('');
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const budgetSummaries = useMemo(() =>
     calcBudgetSummaries(expenses, categories, salary, settings.budgetRule, currentMonth),
@@ -157,28 +158,60 @@ export default function Dashboard() {
 
         {/* Ledger Filters */}
         <div className="px-5">
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="md:hidden mb-3">
+            <button
+              type="button"
+              onClick={() => setFiltersOpen(o => !o)}
+              className="w-full min-h-11 flex items-center justify-between px-3 rounded-lg border border-app-border bg-app-muted text-sm text-app-fg"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Filter className="w-4 h-4 text-violet-400" />
+                Filters
+              </span>
+              <ChevronDown className={cn('w-4 h-4 transition-transform', filtersOpen && 'rotate-180')} />
+            </button>
+          </div>
+
+          <div className={cn('grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3', !filtersOpen && 'hidden md:grid')}>
             <div className="relative col-span-2 md:col-span-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[hsl(215,20%,35%)]" />
-              <input type="text" placeholder="Search description..." value={search} onChange={e => setSearch(e.target.value)}
-                className="w-full bg-app-muted border border-app-border rounded-lg pl-8 pr-3 py-2 text-xs text-app-fg focus:outline-none focus:ring-2 focus:ring-violet-500/50 placeholder:text-[hsl(215,20%,30%)]" />
+              <label className="text-[10px] font-semibold uppercase tracking-wider text-[hsl(215,20%,45%)] mb-1 block">Search</label>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[hsl(215,20%,35%)]" />
+                <input type="text" placeholder="Search description..." value={search} onChange={e => setSearch(e.target.value)}
+                  className="w-full bg-app-muted border border-app-border rounded-lg pl-8 pr-3 py-2 text-xs text-app-fg focus:outline-none focus:ring-2 focus:ring-violet-500/50 placeholder:text-[hsl(215,20%,30%)]" />
+              </div>
             </div>
-            <input type="date" value={filterStart} onChange={e => setFilterStart(e.target.value)} className={cn(inputCls, 'text-xs')} placeholder="From" />
-            <input type="date" value={filterEnd} onChange={e => setFilterEnd(e.target.value)} className={cn(inputCls, 'text-xs')} placeholder="To" />
-            <select value={filterCategory} onChange={e => setFilterCategory(e.target.value)} className={cn(selectCls, 'text-xs')}>
-              <option value="">All Categories</option>
-              {categories.map(c => <option key={c.id} value={c.id} className="bg-app-card text-app-fg">{c.name}</option>)}
-            </select>
-            <select value={filterPaymentMode} onChange={e => setFilterPaymentMode(e.target.value)} className={cn(selectCls, 'text-xs')}>
-              <option value="">All Payments</option>
-              {paymentModes.map(p => <option key={p.id} value={p.id} className="bg-app-card text-app-fg">{p.name}</option>)}
-            </select>
-            <select value={filterType} onChange={e => setFilterType(e.target.value)} className={cn(selectCls, 'text-xs')}>
-              <option value="">All Types</option>
-              <option value="Need" className="bg-app-card text-app-fg">Need</option>
-              <option value="Want" className="bg-app-card text-app-fg">Want</option>
-              <option value="Saving" className="bg-app-card text-app-fg">Saving</option>
-            </select>
+            <div>
+              <label className="text-[10px] font-semibold uppercase tracking-wider text-[hsl(215,20%,45%)] mb-1 block" htmlFor="ledger-from">From</label>
+              <input id="ledger-from" type="date" value={filterStart} onChange={e => setFilterStart(e.target.value)} className={cn(inputCls, 'text-xs w-full')} />
+            </div>
+            <div>
+              <label className="text-[10px] font-semibold uppercase tracking-wider text-[hsl(215,20%,45%)] mb-1 block" htmlFor="ledger-to">To</label>
+              <input id="ledger-to" type="date" value={filterEnd} onChange={e => setFilterEnd(e.target.value)} className={cn(inputCls, 'text-xs w-full')} />
+            </div>
+            <div>
+              <label className="text-[10px] font-semibold uppercase tracking-wider text-[hsl(215,20%,45%)] mb-1 block">Category</label>
+              <select value={filterCategory} onChange={e => setFilterCategory(e.target.value)} className={cn(selectCls, 'text-xs w-full')}>
+                <option value="">All Categories</option>
+                {categories.map(c => <option key={c.id} value={c.id} className="bg-app-card text-app-fg">{c.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-[10px] font-semibold uppercase tracking-wider text-[hsl(215,20%,45%)] mb-1 block">Payment</label>
+              <select value={filterPaymentMode} onChange={e => setFilterPaymentMode(e.target.value)} className={cn(selectCls, 'text-xs w-full')}>
+                <option value="">All Payments</option>
+                {paymentModes.map(p => <option key={p.id} value={p.id} className="bg-app-card text-app-fg">{p.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-[10px] font-semibold uppercase tracking-wider text-[hsl(215,20%,45%)] mb-1 block">Type</label>
+              <select value={filterType} onChange={e => setFilterType(e.target.value)} className={cn(selectCls, 'text-xs w-full')}>
+                <option value="">All Types</option>
+                <option value="Need" className="bg-app-card text-app-fg">Need</option>
+                <option value="Want" className="bg-app-card text-app-fg">Want</option>
+                <option value="Saving" className="bg-app-card text-app-fg">Saving</option>
+              </select>
+            </div>
           </div>
           {(search || filterCategory || filterPaymentMode || filterType || filterStart || filterEnd) && (
             <button onClick={() => { setSearch(''); setFilterCategory(''); setFilterPaymentMode(''); setFilterType(''); setFilterStart(''); setFilterEnd(''); }}
@@ -230,12 +263,12 @@ export default function Dashboard() {
                       </td>
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-1">
-                          <button onClick={() => handleEdit(exp)}
-                            className="w-7 h-7 rounded-lg bg-app-muted border border-app-border flex items-center justify-center hover:bg-violet-500/20 hover:text-violet-400 text-app-fg transition-all">
+                          <button onClick={() => handleEdit(exp)} aria-label="Edit expense"
+                            className="min-h-11 min-w-11 rounded-lg bg-app-muted border border-app-border flex items-center justify-center hover:bg-violet-500/20 hover:text-violet-400 text-app-fg transition-all">
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
-                          <button onClick={() => handleDelete(exp.id)}
-                            className={cn('w-7 h-7 rounded-lg flex items-center justify-center transition-all text-app-fg',
+                          <button onClick={() => handleDelete(exp.id)} aria-label="Delete expense"
+                            className={cn('min-h-11 min-w-11 rounded-lg flex items-center justify-center transition-all text-app-fg',
                               confirmDelete === exp.id
                                 ? 'bg-red-500/20 text-red-400 border border-red-500/30 animate-pulse'
                                 : 'bg-app-muted border border-app-border hover:bg-red-500/20 hover:text-red-400')}>
@@ -286,12 +319,12 @@ export default function Dashboard() {
                   <div className="flex flex-col items-end gap-2 flex-shrink-0">
                     <Amount value={exp.amount} className={cn('text-sm font-bold', typeColors[budgetType])} />
                     <div className="flex items-center gap-1.5">
-                      <button onClick={() => handleEdit(exp)}
-                        className="w-7 h-7 rounded-lg bg-app-muted flex items-center justify-center text-app-fg border border-app-border hover:bg-violet-500/20 hover:text-violet-400 transition-all">
+                      <button onClick={() => handleEdit(exp)} aria-label="Edit expense"
+                        className="min-h-11 min-w-11 rounded-lg bg-app-muted flex items-center justify-center text-app-fg border border-app-border hover:bg-violet-500/20 hover:text-violet-400 transition-all">
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
-                      <button onClick={() => handleDelete(exp.id)}
-                        className={cn('w-7 h-7 rounded-lg flex items-center justify-center transition-all text-app-fg',
+                      <button onClick={() => handleDelete(exp.id)} aria-label="Delete expense"
+                        className={cn('min-h-11 min-w-11 rounded-lg flex items-center justify-center transition-all text-app-fg',
                           confirmDelete === exp.id
                             ? 'bg-red-500/20 text-red-400 border border-red-500/30 animate-pulse'
                             : 'bg-app-muted border border-app-border hover:bg-red-500/20 hover:text-red-400')}>

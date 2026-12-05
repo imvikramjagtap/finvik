@@ -7,8 +7,8 @@ import { downloadFile, cn } from '@/lib/utils';
 import { useMoney } from '@/hooks/useMoney';
 import { storageService } from '@/lib/storage';
 import {
-  Settings2, Plus, Trash2, Edit2, Check, X, Download, Upload,
-  DollarSign, PieChart, CreditCard, Tag, Calendar, AlertTriangle
+  Plus, Trash2, Edit2, Check, X, Download, Upload,
+  DollarSign, CreditCard, Tag, AlertTriangle
 } from 'lucide-react';
 import type { Category, PaymentMode } from '@/types';
 
@@ -45,6 +45,7 @@ const cardCls = 'rounded-2xl border border-app-border bg-app-card p-6 animate-fa
 export default function Settings() {
   const {
     settings, saveSettings,
+    expenses,
     categories, addCategory, updateCategory, deleteCategory,
     paymentModes, addPaymentMode, updatePaymentMode, deletePaymentMode,
     importData, resetData,
@@ -53,6 +54,11 @@ export default function Settings() {
   const { format } = useMoney();
 
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<
+    | { kind: 'category'; id: string; name: string; usage: number }
+    | { kind: 'payment'; id: string; name: string; usage: number }
+    | null
+  >(null);
 
   // Settings form
   const { register, handleSubmit, formState: { errors, isSubmitting, isDirty }, reset } = useForm<SettingsForm>({
@@ -119,6 +125,23 @@ export default function Settings() {
   function saveEditPm(id: string) {
     if (editPmName.trim()) updatePaymentMode(id, { name: editPmName.trim() });
     setEditingPm(null);
+  }
+
+  function requestDeleteCategory(cat: Category) {
+    const usage = expenses.filter(e => e.categoryId === cat.id).length;
+    setDeleteTarget({ kind: 'category', id: cat.id, name: cat.name, usage });
+  }
+
+  function requestDeletePayment(pm: PaymentMode) {
+    const usage = expenses.filter(e => e.paymentModeId === pm.id).length;
+    setDeleteTarget({ kind: 'payment', id: pm.id, name: pm.name, usage });
+  }
+
+  function confirmDeleteTarget() {
+    if (!deleteTarget) return;
+    if (deleteTarget.kind === 'category') deleteCategory(deleteTarget.id);
+    else deletePaymentMode(deleteTarget.id);
+    setDeleteTarget(null);
   }
 
   // Export/Import
@@ -257,10 +280,12 @@ export default function Settings() {
                     ) : (
                       <>
                         <span className="flex-1 text-sm text-app-fg">{cat.name}</span>
-                        <button onClick={() => startEditCat(cat)} className="text-[hsl(215,20%,35%)] hover:text-violet-400 transition-colors">
+                        <button onClick={() => startEditCat(cat)} aria-label={`Edit ${cat.name}`}
+                          className="min-h-11 min-w-11 inline-flex items-center justify-center text-[hsl(215,20%,35%)] hover:text-violet-400 transition-colors">
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
-                        <button onClick={() => deleteCategory(cat.id)} className="text-[hsl(215,20%,35%)] hover:text-red-400 transition-colors">
+                        <button onClick={() => requestDeleteCategory(cat)} aria-label={`Delete ${cat.name}`}
+                          className="min-h-11 min-w-11 inline-flex items-center justify-center text-[hsl(215,20%,35%)] hover:text-red-400 transition-colors">
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </>
@@ -302,10 +327,12 @@ export default function Settings() {
               ) : (
                 <>
                   <span className="flex-1 text-sm text-app-fg">{pm.name}</span>
-                  <button onClick={() => startEditPm(pm)} className="text-[hsl(215,20%,35%)] hover:text-violet-400 transition-colors">
+                  <button onClick={() => startEditPm(pm)} aria-label={`Edit ${pm.name}`}
+                    className="min-h-11 min-w-11 inline-flex items-center justify-center text-[hsl(215,20%,35%)] hover:text-violet-400 transition-colors">
                     <Edit2 className="w-3.5 h-3.5" />
                   </button>
-                  <button onClick={() => deletePaymentMode(pm.id)} className="text-[hsl(215,20%,35%)] hover:text-red-400 transition-colors">
+                  <button onClick={() => requestDeletePayment(pm)} aria-label={`Delete ${pm.name}`}
+                    className="min-h-11 min-w-11 inline-flex items-center justify-center text-[hsl(215,20%,35%)] hover:text-red-400 transition-colors">
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </>
@@ -355,6 +382,45 @@ export default function Settings() {
           </button>
         </div>
       </div>
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-fade-in">
+          <div className="bg-app-card border border-app-border rounded-2xl p-6 max-w-sm w-full shadow-2xl relative animate-slide-in">
+            <div className="w-12 h-12 rounded-full bg-red-500/10 flex items-center justify-center mb-4">
+              <AlertTriangle className="w-6 h-6 text-red-500" />
+            </div>
+            <h2 className="text-xl font-bold text-app-fg mb-2">
+              Delete {deleteTarget.kind === 'category' ? 'category' : 'payment mode'}?
+            </h2>
+            <p className="text-sm text-[hsl(215,20%,45%)] mb-2">
+              Remove <span className="font-semibold text-app-fg">{deleteTarget.name}</span>?
+            </p>
+            {deleteTarget.usage > 0 && (
+              <p className="text-sm text-amber-500 mb-4">
+                {deleteTarget.usage} expense{deleteTarget.usage === 1 ? '' : 's'} currently use this{' '}
+                {deleteTarget.kind === 'category' ? 'category' : 'payment mode'}. Those expenses will keep the old id until you edit them.
+              </p>
+            )}
+            {deleteTarget.usage === 0 && (
+              <p className="text-sm text-[hsl(215,20%,45%)] mb-4">This action cannot be undone.</p>
+            )}
+            <div className="flex gap-3">
+              <button
+                onClick={() => setDeleteTarget(null)}
+                className="flex-1 min-h-11 py-2.5 rounded-xl border border-app-border text-sm font-semibold text-app-fg hover:bg-app-muted transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmDeleteTarget}
+                className="flex-1 min-h-11 py-2.5 rounded-xl bg-red-500 text-white text-sm font-semibold hover:bg-red-600 transition-colors"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Reset Confirmation Modal */}
       {showResetConfirm && (

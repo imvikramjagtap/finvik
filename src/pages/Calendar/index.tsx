@@ -59,7 +59,7 @@ export default function Calendar() {
   }, []);
 
   const calendarDays = useMemo(() => calcCalendarHeatmap(expenses, year), [expenses, year]);
-  const dayMap = new Map(calendarDays.map(d => [d.date, d]));
+  const dayMap = useMemo(() => new Map(calendarDays.map(d => [d.date, d])), [calendarDays]);
 
   // Sync year with selected date's year when it changes manually in header
   const handleYearChange = (newYear: number) => {
@@ -201,81 +201,84 @@ export default function Calendar() {
         </div>
       </div>
 
-      {/* HEATMAP: Desktop view ONLY */}
+      {/* HEATMAP: tablet + desktop (>=768) */}
       {!isMobile && (
-        <div id="driver-calendar-grid" className="rounded-2xl border border-app-border bg-app-card p-6 animate-fade-in overflow-x-auto w-full max-w-full">
-          <div className="relative min-w-[600px]">
-            {/* Month labels */}
-            <div className="flex mb-1" style={{ paddingLeft: '28px' }}>
-              {weeks.map((_, col) => {
-                const mp = monthPositions.find(m => m.col === col);
-                return (
-                  <div key={col} style={{ width: '14px', marginRight: '2px', flexShrink: 0 }}>
-                    {mp && <span className="text-[10px] text-[hsl(215,20%,40%)] whitespace-nowrap">{mp.month}</span>}
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex">
-              {/* Day labels */}
-              <div className="flex flex-col" style={{ gap: '2px', marginRight: '4px' }}>
-                {DAYS.map((day, i) => (
-                  <div key={day} style={{ height: '14px', width: '24px' }} className="flex items-center">
-                    {i % 2 === 1 && <span className="text-[9px] text-[hsl(215,20%,35%)]">{day}</span>}
-                  </div>
-                ))}
+        <div id="driver-calendar-grid" className="rounded-2xl border border-app-border bg-app-card p-4 md:p-6 animate-fade-in w-full max-w-full overflow-hidden">
+          <p className="text-xs text-[hsl(215,20%,45%)] mb-3 md:hidden">Swipe horizontally to browse the year. Tap a day for details.</p>
+          <div className="overflow-x-auto overscroll-x-contain -mx-1 px-1">
+            <div className="relative min-w-[720px] w-max max-w-none pr-2">
+              <div className="flex mb-1" style={{ paddingLeft: '28px' }}>
+                {weeks.map((_, col) => {
+                  const mp = monthPositions.find(m => m.col === col);
+                  return (
+                    <div key={col} style={{ width: '14px', marginRight: '2px', flexShrink: 0 }}>
+                      {mp && <span className="text-[10px] text-[hsl(215,20%,40%)] whitespace-nowrap">{mp.month}</span>}
+                    </div>
+                  );
+                })}
               </div>
 
-              {/* Weeks */}
-              <div className="flex" style={{ gap: '2px' }}>
-                {weeks.map((week, col) => (
-                  <div key={col} className="flex flex-col" style={{ gap: '2px' }}>
-                    {week.map((day, row) => {
-                      const isSelected = selectedDate === day.date;
-                      return (
-                        <div
-                          key={row}
-                          style={{ width: '14px', height: '14px', borderRadius: '2px' }}
-                          className={cn(
-                            'transition-all duration-150 cursor-default border border-transparent',
-                            day.level < 0 ? 'opacity-0' : levelColors[day.level],
-                            day.level >= 0 && 'hover:opacity-80 cursor-pointer',
-                            isSelected && 'ring-2 ring-white dark:ring-violet-300 scale-110 z-10'
-                          )}
-                          onMouseEnter={(e) => {
-                            if (day.level >= 0 && day.date) {
-                              const rect = (e.target as HTMLElement).getBoundingClientRect();
-                              setTooltip({ date: day.date, amount: day.amount, x: rect.left, y: rect.top });
-                            }
-                          }}
-                          onMouseLeave={() => setTooltip(null)}
-                          onClick={() => {
-                            if (day.level >= 0 && day.date) {
-                              setSelectedDate(day.date);
-                            }
-                          }}
-                        />
-                      );
-                    })}
-                  </div>
-                ))}
-              </div>
-            </div>
+              <div className="flex">
+                <div className="flex flex-col" style={{ gap: '2px', marginRight: '4px' }}>
+                  {DAYS.map((day, i) => (
+                    <div key={day} style={{ height: '14px', width: '24px' }} className="flex items-center">
+                      {i % 2 === 1 && <span className="text-[9px] text-[hsl(215,20%,35%)]">{day}</span>}
+                    </div>
+                  ))}
+                </div>
 
-            {/* Legend */}
-            <div className="flex items-center gap-2 mt-4 justify-end">
-              <span className="text-[10px] text-[hsl(215,20%,35%)]">Less</span>
-              {levelColors.map((color, i) => (
-                <div key={i} className={cn('rounded-sm', color)} style={{ width: '12px', height: '12px' }} />
-              ))}
-              <span className="text-[10px] text-[hsl(215,20%,35%)]">More</span>
+                <div className="flex" style={{ gap: '2px' }}>
+                  {weeks.map((week, col) => (
+                    <div key={col} className="flex flex-col" style={{ gap: '2px' }}>
+                      {week.map((day, row) => {
+                        const isSelected = selectedDate === day.date;
+                        return (
+                          <button
+                            type="button"
+                            key={row}
+                            style={{ width: '14px', height: '14px', borderRadius: '2px', padding: 0 }}
+                            className={cn(
+                              'transition-all duration-150 border border-transparent',
+                              day.level < 0 ? 'opacity-0 pointer-events-none' : levelColors[day.level],
+                              day.level >= 0 && 'hover:opacity-80 cursor-pointer',
+                              isSelected && 'ring-2 ring-white dark:ring-violet-300 scale-110 z-10'
+                            )}
+                            aria-label={day.date}
+                            disabled={day.level < 0}
+                            onMouseEnter={(e) => {
+                              if (day.level >= 0 && day.date) {
+                                const rect = (e.target as HTMLElement).getBoundingClientRect();
+                                setTooltip({ date: day.date, amount: day.amount, x: rect.left, y: rect.top });
+                              }
+                            }}
+                            onMouseLeave={() => setTooltip(null)}
+                            onClick={() => {
+                              if (day.level >= 0 && day.date) {
+                                setSelectedDate(day.date);
+                                setTooltip(null);
+                              }
+                            }}
+                          />
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 mt-4 justify-end">
+                <span className="text-[10px] text-[hsl(215,20%,35%)]">Less</span>
+                {levelColors.map((color, i) => (
+                  <div key={i} className={cn('rounded-sm', color)} style={{ width: '12px', height: '12px' }} />
+                ))}
+                <span className="text-[10px] text-[hsl(215,20%,35%)]">More</span>
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* MONTHLY CALENDAR: Mobile view ONLY */}
+      {/* MONTHLY CALENDAR: phones only (<768) */}
       {isMobile && (
         <div className="space-y-4 animate-fade-in w-full max-w-full overflow-hidden">
           {/* Month Selector Header */}

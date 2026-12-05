@@ -6,7 +6,7 @@ function getWeeksInMonth(year: number, month: number): { start: Date; end: Date 
   const firstDay = new Date(year, month - 1, 1);
   const lastDay = new Date(year, month, 0);
 
-  let current = new Date(firstDay);
+  const current = new Date(firstDay);
   while (current <= lastDay) {
     const weekStart = new Date(current);
     const daysUntilEndOfWeek = 6 - current.getDay();

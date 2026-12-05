@@ -8,14 +8,15 @@ import { useMoney } from '@/hooks/useMoney';
 type Step = 'AMOUNT' | 'DESCRIPTION' | 'CATEGORY' | 'PAYMENT_MODE' | 'DATE_NOTES';
 
 const STEPS: Step[] = ['AMOUNT', 'DESCRIPTION', 'CATEGORY', 'PAYMENT_MODE', 'DATE_NOTES'];
+const DEFAULT_SUGGESTIONS = ['Coffee', 'Groceries', 'Food Delivery', 'Uber/Ride', 'Rent/Bills', 'Shopping', 'Dining Out', 'Medicines'];
 
 export function QuickAddExpense() {
-  const { addExpense, categories, paymentModes, expenses } = useAppStore();
+  const { addExpense, categories, paymentModes, expenses, quickAddOpen, closeQuickAdd } = useAppStore();
   const { format } = useMoney();
 
   // Step states
   const [currentStep, setCurrentStep] = useState<Step>('AMOUNT');
-  const [direction, setDirection] = useState<'next' | 'prev'>('next');
+  const [, setDirection] = useState<'next' | 'prev'>('next');
 
   // Value states
   const [amount, setAmount] = useState<string>('');
@@ -45,11 +46,9 @@ export function QuickAddExpense() {
     return list;
   }, [expenses]);
 
-  const defaultSuggestions = ['Coffee', 'Groceries', 'Food Delivery', 'Uber/Ride', 'Rent/Bills', 'Shopping', 'Dining Out', 'Medicines'];
-
   const suggestions = useMemo(() => {
     const list = [...recentDescriptions];
-    for (const item of defaultSuggestions) {
+    for (const item of DEFAULT_SUGGESTIONS) {
       if (!list.map(s => s.toLowerCase()).includes(item.toLowerCase()) && list.length < 8) {
         list.push(item);
       }
@@ -154,8 +153,9 @@ export function QuickAddExpense() {
       setTimeout(() => {
         setSuccess(false);
         handleReset();
-      }, 2000);
-    } catch (err) {
+        if (quickAddOpen) closeQuickAdd();
+      }, 1200);
+    } catch {
       setErrorMsg('Failed to save expense');
     } finally {
       setIsSaving(false);

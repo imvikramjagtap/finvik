@@ -3,7 +3,6 @@ import { useAppStore } from '@/store/useAppStore';
 import { calcDailySpend, calcCategoryBreakdown } from '@/lib/calculations/monthly';
 import { calcMonthlyTrend, calcSpendingPercentages } from '@/lib/calculations/analytics';
 import { getCurrentMonth, getMonthLabel, getLast12Months, cn } from '@/lib/utils';
-import { Amount } from '@/components/Amount';
 import { useMoney } from '@/hooks/useMoney';
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
@@ -130,7 +129,7 @@ export default function Insights() {
               tickLine={false}
               tickFormatter={formatAxis}
             />
-            <Tooltip {...tooltipStyle} formatter={(v: any) => format(Number(v || 0))} labelFormatter={v => `Day ${v}`} />
+            <Tooltip {...tooltipStyle} formatter={(v) => format(Number(v ?? 0))} labelFormatter={v => `Day ${v}`} />
             <Area type="monotone" dataKey="amount" name="Spent" stroke="#8b5cf6" strokeWidth={2} fill="url(#spendGrad)" />
           </AreaChart>
         </ResponsiveContainer>
@@ -161,8 +160,8 @@ export default function Insights() {
               />
               <Tooltip
                 {...tooltipStyle}
-                formatter={(v: any) => format(Number(v || 0))}
-                labelFormatter={(_, payload) => payload?.[0]?.payload?.categoryName ?? _}
+                formatter={(v) => format(Number(v ?? 0))}
+                labelFormatter={(_, payload) => payload?.[0]?.payload?.categoryName ?? String(_)}
               />
               <Bar dataKey="amount" name="Spent" fill="#8b5cf6" radius={[0, 4, 4, 0]} />
             </BarChart>
@@ -210,7 +209,7 @@ export default function Insights() {
               tickLine={false}
               tickFormatter={formatAxis}
             />
-            <Tooltip {...tooltipStyle} formatter={(v: any) => format(Number(v || 0))} />
+            <Tooltip {...tooltipStyle} formatter={(v) => format(Number(v ?? 0))} />
             <Legend iconType="circle" iconSize={8} formatter={v => <span className="text-app-muted text-xs">{v}</span>} />
             <Line type="monotone" dataKey="need" name="Need" stroke="#38bdf8" strokeWidth={2} dot={false} />
             <Line type="monotone" dataKey="want" name="Want" stroke="#fbbf24" strokeWidth={2} dot={false} />

@@ -1,37 +1,41 @@
 import { useState, useEffect } from 'react';
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
+interface NavigatorStandalone extends Navigator {
+  standalone?: boolean;
+}
+
 export function usePWAInstall() {
-  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstallable, setIsInstallable] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
 
   useEffect(() => {
-    // Check if app is running in standalone mode
     const checkStandalone = () => {
-      const isStandaloneMode = 
-        window.matchMedia('(display-mode: standalone)').matches || 
-        (navigator as any).standalone === true;
+      const isStandaloneMode =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        (navigator as NavigatorStandalone).standalone === true;
       setIsStandalone(isStandaloneMode);
     };
 
     checkStandalone();
 
     const handleBeforeInstallPrompt = (e: Event) => {
-      // Prevent browser default prompt (e.g. mini-infobar on mobile)
       e.preventDefault();
-      // Store event
-      setDeferredPrompt(e);
+      setDeferredPrompt(e as BeforeInstallPromptEvent);
       setIsInstallable(true);
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
 
-    // Track app installation
     const handleAppInstalled = () => {
       setDeferredPrompt(null);
       setIsInstallable(false);
       setIsStandalone(true);
-      console.log('FinVik PWA successfully installed!');
     };
     window.addEventListener('appinstalled', handleAppInstalled);
 
@@ -43,23 +47,18 @@ export function usePWAInstall() {
 
   const triggerInstall = async () => {
     if (!deferredPrompt) return false;
-    
-    // Trigger prompt
+
     deferredPrompt.prompt();
-    
-    // Await result
     const { outcome } = await deferredPrompt.userChoice;
-    
-    // Reset state
+
     setDeferredPrompt(null);
     setIsInstallable(false);
-    
+
     return outcome === 'accepted';
   };
 
-  // Platform detection helpers
   const isIOS = () => {
-    return /iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as any).MSStream;
+    return /iPad|iPhone|iPod/.test(navigator.userAgent) && !('MSStream' in window);
   };
 
   const isMacSafari = () => {
@@ -67,7 +66,6 @@ export function usePWAInstall() {
     return /Macintosh/.test(ua) && /Safari/.test(ua) && !/Chrome/.test(ua) && !/Firefox/.test(ua);
   };
 
-  // Determine what platform type we are on
   let platform: 'ios' | 'mac-safari' | 'other' = 'other';
   if (isIOS()) {
     platform = 'ios';
@@ -75,9 +73,6 @@ export function usePWAInstall() {
     platform = 'mac-safari';
   }
 
-  // Show installation option if:
-  // 1. It is natively installable via prompt (Chrome/Edge/Android)
-  // 2. OR it is iOS / macOS Safari and not yet installed (standalone)
   const shouldShowInstallButton = isInstallable || ((isIOS() || isMacSafari()) && !isStandalone);
 
   return {

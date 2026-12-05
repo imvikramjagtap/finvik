@@ -31,6 +31,10 @@ interface AppStore {
   privateMode: boolean;
   togglePrivateMode: () => void;
 
+  quickAddOpen: boolean;
+  openQuickAdd: () => void;
+  closeQuickAdd: () => void;
+
   onboarded: boolean;
   completeOnboarding: () => void;
 
@@ -47,6 +51,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   settings: storageService.getSettings(),
   theme: (localStorage.getItem('myfintech_theme') as 'light' | 'dark') || 'dark',
   privateMode: localStorage.getItem('myfintech_private_mode') === 'true',
+  quickAddOpen: false,
   onboarded: localStorage.getItem('myfintech_onboarded') === 'true',
 
   loadAll: () => {
@@ -83,6 +88,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
     localStorage.setItem('myfintech_private_mode', String(next));
     set({ privateMode: next });
   },
+
+  openQuickAdd: () => set({ quickAddOpen: true }),
+  closeQuickAdd: () => set({ quickAddOpen: false }),
 
   completeOnboarding: () => {
     localStorage.setItem('myfintech_onboarded', 'true');

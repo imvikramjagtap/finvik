@@ -12,6 +12,7 @@ import {
   EyeOff,
   HelpCircle,
   Download,
+  Plus,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAppStore } from '@/store/useAppStore';
@@ -33,7 +34,6 @@ const mobileNavItems = [
   { path: '/insights', label: 'Insights', icon: BarChart3 },
   { path: '/weekly', label: 'Weekly', icon: CalendarDays },
   { path: '/calendar', label: 'Calendar', icon: Calendar },
-  { path: '/settings', label: 'Settings', icon: Settings },
 ];
 
 export function Sidebar() {
@@ -44,9 +44,7 @@ export function Sidebar() {
   const handleInstallClick = async () => {
     if (platform === 'other') {
       const success = await triggerInstall();
-      if (!success) {
-        setIsDialogOpen(true);
-      }
+      if (!success) setIsDialogOpen(true);
     } else {
       setIsDialogOpen(true);
     }
@@ -135,16 +133,14 @@ export function Sidebar() {
 }
 
 export function MobileNav() {
-  const { theme, toggleTheme, privateMode, togglePrivateMode } = useAppStore();
+  const { theme, toggleTheme, privateMode, togglePrivateMode, openQuickAdd } = useAppStore();
   const { shouldShowInstallButton, platform, triggerInstall } = usePWAInstall();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
   const handleInstallClick = async () => {
     if (platform === 'other') {
       const success = await triggerInstall();
-      if (!success) {
-        setIsDialogOpen(true);
-      }
+      if (!success) setIsDialogOpen(true);
     } else {
       setIsDialogOpen(true);
     }
@@ -152,35 +148,43 @@ export function MobileNav() {
 
   return (
     <>
-      <header className="md:hidden fixed top-0 left-0 right-0 h-14 bg-app-card border-b border-app-border flex items-center justify-between px-4 z-50">
+      <header className="md:hidden fixed top-0 left-0 right-0 h-14 bg-app-card border-b border-app-border flex items-center justify-between px-3 z-50">
         <FinvikLogo size={28} showText={true} />
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {shouldShowInstallButton && (
             <button
               onClick={handleInstallClick}
-              className="w-9 h-9 rounded-lg bg-violet-500/10 border border-violet-500/30 flex items-center justify-center text-violet-400 hover:bg-violet-500/20 hover:scale-105 active:scale-95 transition-all duration-200 cursor-pointer"
+              className="min-h-11 min-w-11 rounded-lg bg-violet-500/10 border border-violet-500/30 flex items-center justify-center text-violet-400 hover:bg-violet-500/20 transition-all cursor-pointer"
               aria-label="Install app"
             >
-              <Download className="w-4.5 h-4.5" />
+              <Download className="w-4 h-4" />
             </button>
           )}
           <NavLink
             to="/help"
-            className="w-9 h-9 rounded-lg bg-app-muted border border-app-border flex items-center justify-center text-app-fg hover:opacity-85 transition-colors"
+            className="min-h-11 min-w-11 rounded-lg bg-app-muted border border-app-border flex items-center justify-center text-app-fg hover:opacity-85 transition-colors"
             aria-label="Help and guides"
           >
             <HelpCircle className="w-4 h-4 text-violet-400" />
           </NavLink>
+          <NavLink
+            to="/settings"
+            className="min-h-11 min-w-11 rounded-lg bg-app-muted border border-app-border flex items-center justify-center text-app-fg hover:opacity-85 transition-colors"
+            aria-label="Settings"
+          >
+            <Settings className="w-4 h-4" />
+          </NavLink>
           <button
+            id="driver-private-toggle-mobile"
             onClick={togglePrivateMode}
-            className="w-9 h-9 rounded-lg bg-app-muted border border-app-border flex items-center justify-center text-app-fg hover:opacity-85 transition-colors cursor-pointer"
+            className="min-h-11 min-w-11 rounded-lg bg-app-muted border border-app-border flex items-center justify-center text-app-fg hover:opacity-85 transition-colors cursor-pointer"
             aria-label="Toggle private mode"
           >
             {privateMode ? <EyeOff className="w-4 h-4 text-rose-500" /> : <Eye className="w-4 h-4 text-emerald-500" />}
           </button>
           <button
             onClick={toggleTheme}
-            className="w-9 h-9 rounded-lg bg-app-muted border border-app-border flex items-center justify-center text-app-fg hover:opacity-85 transition-colors cursor-pointer"
+            className="min-h-11 min-w-11 rounded-lg bg-app-muted border border-app-border flex items-center justify-center text-app-fg hover:opacity-85 transition-colors cursor-pointer"
             aria-label="Toggle theme"
           >
             {theme === 'dark' ? <Moon className="w-4 h-4 text-violet-400" /> : <Sun className="w-4 h-4 text-amber-500" />}
@@ -188,19 +192,45 @@ export function MobileNav() {
         </div>
       </header>
 
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-app-card border-t border-app-border px-1 py-1 safe-area-bottom w-full">
-        <div className="grid grid-cols-5 w-full">
-          {mobileNavItems.map(({ path, label, icon: Icon }) => (
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-app-card border-t border-app-border px-1 pt-1 safe-area-bottom w-full">
+        <div className="grid grid-cols-5 w-full items-end">
+          {mobileNavItems.slice(0, 2).map(({ path, label, icon: Icon }) => (
             <NavLink
               key={path}
               to={path}
               end={path === '/'}
               className={({ isActive }) =>
                 cn(
-                  'flex flex-col items-center justify-center gap-0.5 py-1.5 min-h-11 rounded-lg transition-all duration-200 min-w-0 text-center',
-                  isActive
-                    ? 'text-violet-500 dark:text-violet-400 font-semibold'
-                    : 'text-[hsl(215,20%,45%)]'
+                  'flex flex-col items-center justify-center gap-0.5 py-2 min-h-12 rounded-lg transition-all duration-200 min-w-0 text-center',
+                  isActive ? 'text-violet-500 dark:text-violet-400 font-semibold' : 'text-[hsl(215,20%,45%)]'
+                )
+              }
+            >
+              <Icon className="w-5 h-5 flex-shrink-0" />
+              <span className="text-[11px] font-medium truncate w-full px-0.5">{label}</span>
+            </NavLink>
+          ))}
+
+          <button
+            type="button"
+            onClick={openQuickAdd}
+            className="flex flex-col items-center justify-center gap-0.5 py-1 min-h-12 rounded-lg text-violet-500 dark:text-violet-400"
+            aria-label="Add expense"
+          >
+            <span className="w-11 h-11 rounded-full bg-violet-600 text-white flex items-center justify-center shadow-lg shadow-violet-600/30 -mt-3">
+              <Plus className="w-5 h-5" />
+            </span>
+            <span className="text-[11px] font-semibold">Add</span>
+          </button>
+
+          {mobileNavItems.slice(2).map(({ path, label, icon: Icon }) => (
+            <NavLink
+              key={path}
+              to={path}
+              className={({ isActive }) =>
+                cn(
+                  'flex flex-col items-center justify-center gap-0.5 py-2 min-h-12 rounded-lg transition-all duration-200 min-w-0 text-center',
+                  isActive ? 'text-violet-500 dark:text-violet-400 font-semibold' : 'text-[hsl(215,20%,45%)]'
                 )
               }
             >
