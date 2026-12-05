@@ -41,12 +41,14 @@ export function extractMerchant(text: string): string | null {
       String.raw`\btowards\s+([A-Za-z0-9 &.'/-]{2,60}?)(?=\s+${STOP})`,
       'i'
     ),
+    // "auto-debited ... for NETFLIX" — skip currency / POS / txn noise
+    /\bfor\s+(?!(?:rs\.?|inr|₹|pos|txn|purchase|payment)\b)([A-Za-z][A-Za-z0-9 &.'/-]{2,60}?)(?=\s+(?:on|via|ref|avl|info|,|\.|$))/i,
     // at MERCHANT (card) — allow dots/slashes for APPLE.COM/BILL
     new RegExp(
       String.raw`\bat\s+([A-Za-z0-9 &.'/-]{2,60}?)(?=\s+${STOP})`,
       'i'
     ),
-    // for Rs … at already covered; "for MERCHANT" when not an amount
+    // spent/purchase for|at MERCHANT
     new RegExp(
       String.raw`\b(?:spent|purchase(?:d)?)\s+(?:for\s+|at\s+)?([A-Za-z][A-Za-z0-9 &.'/-]{1,60}?)(?=\s+${STOP})`,
       'i'

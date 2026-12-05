@@ -12,8 +12,12 @@ const BALANCE_ONLY_RE =
 const FAILED_TXN_RE =
   /\b(?:declined|failed|unsuccessful|reversed|txn\s+(?:declined|failed|reversed)|transaction\s+(?:declined|failed|reversed|unsuccessful)|payment\s+(?:declined|failed|unsuccessful))\b/i;
 
+/**
+ * Future / upcoming notices only.
+ * Completed spends ("has been auto-debited", "successfully auto-debited") must stay expenses.
+ */
 const SCHEDULED_DEBIT_RE =
-  /\b(?:will\s+be\s+auto[\s-]?debited|auto[\s-]?debit(?:ed)?(?:\s+on|\s+for)?|mandate\b|emi\s+(?:due|reminder|of|for)|standing\s+instruction|upcoming\s+(?:emi|debit)|due\s+(?:on|by)\s+\d)\b/i;
+  /\b(?:will\s+be\s+auto[\s-]?debited|will\s+be\s+debited|is\s+scheduled(?:\s+to\s+be\s+debited)?|to\s+be\s+(?:auto[\s-]?)?debited|emi\s+(?:is\s+)?due|emi\s+reminder|mandate[\s\S]{0,48}?\bdue\b|standing\s+instruction|upcoming\s+(?:emi|debit|auto[\s-]?debit)|auto[\s-]?debit\s+(?:scheduled|reminder))\b/i;
 
 const CREDIT_RE =
   /\b(?:credited|credit(?:ed)?\s+to|refund(?:ed)?|received|deposited|money\s+received|has\s+been\s+credited|neft\s+cr|imps\s+cr|upi\/cr)\b/i;

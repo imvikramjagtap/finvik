@@ -314,4 +314,24 @@ export const SMS_CORPUS: CorpusCase[] = [
     text: 'ICICI Bank: Your mandate for Rs.199.00 towards NETFLIX is due on 08-12-26. A/c XX2211',
     expect: { kind: 'unknown' },
   },
+  {
+    id: 'scheduled-to-be-debited',
+    text: 'Axis Bank: Rs.1,500 is scheduled to be debited from A/c XX3344 on 12-12-26 towards RENT. Maintain balance.',
+    expect: { kind: 'unknown' },
+  },
+  {
+    id: 'to-be-debited-notice',
+    text: 'Kotak: Your a/c XX9900 is to be debited for Rs.799.00 on 15-12-26 for SPOTIFY. Standing instruction.',
+    expect: { kind: 'unknown' },
+  },
+  {
+    id: 'completed-auto-debit',
+    text: 'HDFC Bank: Rs.199.00 has been auto-debited from a/c XX4321 for NETFLIX on 05-12-26. Avl bal Rs.12,000.00',
+    expect: { kind: 'expense', amount: 199, merchantIncludes: 'NETFLIX', accountLast4: '4321', date: '2026-12-05' },
+  },
+  {
+    id: 'successfully-auto-debited',
+    text: 'SBI: Rs.499.00 successfully auto-debited from A/C XX7788 for HOTSTAR on 05-12-26. Avl Bal Rs.8,000.00',
+    expect: { kind: 'expense', amount: 499, merchantIncludes: 'HOTSTAR', accountLast4: '7788', date: '2026-12-05' },
+  },
 ];

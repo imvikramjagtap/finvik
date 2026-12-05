@@ -73,8 +73,18 @@ describe('classifyMessage rejects non-expenses', () => {
     ['Axis: Transaction of Rs.1,200 at D MART has been reversed.'],
     ['SBI: EMI of Rs.8,500 will be auto-debited from A/C XX7788 on 10-12-26.'],
     ['ICICI: Your mandate for Rs.199 towards NETFLIX is due on 08-12-26.'],
+    ['Axis Bank: Rs.1,500 is scheduled to be debited from A/c XX3344 on 12-12-26.'],
+    ['Kotak: Your a/c XX9900 is to be debited for Rs.799.00 on 15-12-26 for SPOTIFY.'],
   ])('rejects %s', text => {
     expect(classifyMessage(text).kind).toBe('unknown');
+  });
+
+  it.each([
+    ['HDFC Bank: Rs.199.00 has been auto-debited from a/c XX4321 for NETFLIX on 05-12-26.'],
+    ['SBI: Rs.499.00 successfully auto-debited from A/C XX7788 for HOTSTAR on 05-12-26.'],
+    ['Axis: auto-debited Rs.99 from XX3344 for YOUTUBE on 05Dec26'],
+  ])('keeps completed auto-debit as expense: %s', text => {
+    expect(classifyMessage(text).kind).toBe('expense');
   });
 });
 
