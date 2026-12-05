@@ -81,8 +81,8 @@ export function startWelcomeTour() {
       element: '#driver-private-toggle',
       popover: {
         title: '🔒 Private Mode',
-        description:
-          'Hides all your income and budget figures — great for sharing your screen. Percentages and charts remain visible.',
+          description:
+            'Hides money amounts across the app — great for sharing your screen. Percentages and progress bars remain visible.',
         side: 'top',
         align: 'start',
       },
@@ -374,7 +374,7 @@ function startPrivateModeTour(navigate: (path: string) => void) {
         popover: {
           title: '🙈 What gets hidden',
           description:
-            'Income-derived figures like your salary, budget limits, and remaining balances are replaced with ••••. Percentages and progress bars remain visible.',
+            'Salary, spent totals, ledger amounts, budgets, charts, and calendar figures are replaced with ••••. Percentages and progress bars remain visible.',
           side: 'bottom',
         },
       },

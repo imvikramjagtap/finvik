@@ -3,7 +3,8 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useAppStore } from '@/store/useAppStore';
-import { formatCurrency, downloadFile, cn } from '@/lib/utils';
+import { downloadFile, cn } from '@/lib/utils';
+import { useMoney } from '@/hooks/useMoney';
 import { storageService } from '@/lib/storage';
 import {
   Settings2, Plus, Trash2, Edit2, Check, X, Download, Upload,
@@ -49,6 +50,7 @@ export default function Settings() {
     importData, resetData,
     privateMode,
   } = useAppStore();
+  const { format } = useMoney();
 
   const [showResetConfirm, setShowResetConfirm] = useState(false);
 
@@ -184,7 +186,14 @@ export default function Settings() {
           {errors.needPercent && <p className="text-red-400 text-xs">{errors.needPercent.message}</p>}
           <div>
             <label className="text-xs text-[hsl(215,20%,45%)] mb-1.5 block font-medium">Weekly Spending Limit (₹)</label>
-            <input type="number" {...register('weeklyLimit', { valueAsNumber: true })} className={inputCls} />
+            {privateMode ? (
+              <div className="flex items-center justify-between w-full bg-app-muted border border-app-border rounded-lg px-3 py-2.5 text-sm text-[hsl(215,20%,45%)]">
+                <span>{format(settings.weeklyLimit.amount)}</span>
+                <span className="text-[10px] text-violet-400 font-semibold uppercase tracking-wider">Private Mode Active</span>
+              </div>
+            ) : (
+              <input type="number" {...register('weeklyLimit', { valueAsNumber: true })} className={inputCls} />
+            )}
           </div>
           <div className="flex gap-3">
             <button type="submit"

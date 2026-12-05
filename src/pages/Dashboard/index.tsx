@@ -4,14 +4,15 @@ import { BudgetCard } from '@/components/BudgetCard';
 import { QuickAddExpense } from '@/components/QuickAddExpense';
 import { ExpenseDialog } from '@/components/ExpenseDialog';
 import { calcBudgetSummaries, getCurrentMonth, getMonthLabel } from '@/lib/calculations/budget';
-import { formatCurrency, formatDate, cn } from '@/lib/utils';
+import { formatDate, cn } from '@/lib/utils';
 import { Wallet, Search, Trash2, Edit2, Receipt } from 'lucide-react';
 import type { Expense } from '@/types';
 import { hasSeenTour } from '@/hooks/useTour';
 import { TourPromptDialog } from '@/components/TourPromptDialog';
+import { Amount } from '@/components/Amount';
 
 export default function Dashboard() {
-  const { expenses, categories, paymentModes, settings, deleteExpense, privateMode } = useAppStore();
+  const { expenses, categories, paymentModes, settings, deleteExpense } = useAppStore();
   const currentMonth = getCurrentMonth();
   const monthLabel = getMonthLabel(currentMonth);
   const salary = settings.salary.monthlySalary;
@@ -101,7 +102,7 @@ export default function Dashboard() {
             <Wallet className="w-4 h-4 text-violet-400" />
             <span className="text-sm text-[hsl(215,20%,45%)]">Monthly Salary</span>
           </div>
-          <p className="text-xl font-bold gradient-text">{privateMode ? '••••' : formatCurrency(salary)}</p>
+          <Amount value={salary} className="text-xl font-bold gradient-text" as="p" />
         </div>
       </div>
 
@@ -111,16 +112,14 @@ export default function Dashboard() {
       <div id="driver-stats-row" className="grid grid-cols-2 md:grid-cols-4 gap-4 animate-fade-in" style={{ animationDelay: '0.1s' }}>
         <div className="col-span-2 md:col-span-1 rounded-2xl p-4 border border-violet-500/20 bg-violet-500/10">
           <p className="text-xs text-[hsl(215,20%,45%)] mb-1">Total Spent</p>
-          <p className="text-2xl font-bold text-violet-600 dark:text-violet-300">{formatCurrency(totalSpent)}</p>
+          <Amount value={totalSpent} className="text-2xl font-bold text-violet-600 dark:text-violet-300" as="p" />
           <p className="text-xs text-[hsl(215,20%,45%)] mt-1">
             {Math.round((totalSpent / salary) * 100)}% of salary
           </p>
         </div>
         <div className="rounded-2xl p-4 border border-app-border bg-app-card">
           <p className="text-xs text-[hsl(215,20%,45%)] mb-1">Remaining</p>
-          <p className="text-xl font-bold text-emerald-500 dark:text-emerald-400">
-            {privateMode ? '••••' : formatCurrency(Math.max(0, salary - totalSpent))}
-          </p>
+          <Amount value={Math.max(0, salary - totalSpent)} className="text-xl font-bold text-emerald-500 dark:text-emerald-400" as="p" />
         </div>
         <div className="rounded-2xl p-4 border border-app-border bg-app-card">
           <p className="text-xs text-[hsl(215,20%,45%)] mb-1">Transactions</p>
@@ -130,9 +129,7 @@ export default function Dashboard() {
         </div>
         <div className="rounded-2xl p-4 border border-app-border bg-app-card">
           <p className="text-xs text-[hsl(215,20%,45%)] mb-1">Avg/day</p>
-          <p className="text-xl font-bold text-app-fg">
-            {formatCurrency(Math.round(totalSpent / new Date().getDate()))}
-          </p>
+          <Amount value={Math.round(totalSpent / new Date().getDate())} className="text-xl font-bold text-app-fg" as="p" />
         </div>
       </div>
 
@@ -153,7 +150,8 @@ export default function Dashboard() {
             <h2 className="font-semibold text-app-fg text-base">Expense Ledger</h2>
           </div>
           <div className="text-xs text-[hsl(215,20%,45%)] font-medium">
-            Showing {filteredExpenses.length} transactions · Total: <span className="text-violet-600 dark:text-violet-300 font-bold">{formatCurrency(totalFiltered)}</span>
+            Showing {filteredExpenses.length} transactions · Total:{' '}
+            <Amount value={totalFiltered} className="text-violet-600 dark:text-violet-300 font-bold" />
           </div>
         </div>
 
@@ -222,7 +220,7 @@ export default function Dashboard() {
                       </td>
                       <td className="px-5 py-3.5 text-sm text-[hsl(215,20%,55%)] whitespace-nowrap">{cat?.name ?? '—'}</td>
                       <td className="px-5 py-3.5">
-                        <span className={cn('text-sm font-semibold', typeColors[budgetType])}>{formatCurrency(exp.amount)}</span>
+                        <Amount value={exp.amount} className={cn('text-sm font-semibold', typeColors[budgetType])} />
                       </td>
                       <td className="px-5 py-3.5 text-sm text-[hsl(215,20%,55%)] whitespace-nowrap">{pm?.name ?? '—'}</td>
                       <td className="px-5 py-3.5">
@@ -286,9 +284,7 @@ export default function Dashboard() {
                     </div>
                   </div>
                   <div className="flex flex-col items-end gap-2 flex-shrink-0">
-                    <span className={cn('text-sm font-bold', typeColors[budgetType])}>
-                      {formatCurrency(exp.amount)}
-                    </span>
+                    <Amount value={exp.amount} className={cn('text-sm font-bold', typeColors[budgetType])} />
                     <div className="flex items-center gap-1.5">
                       <button onClick={() => handleEdit(exp)}
                         className="w-7 h-7 rounded-lg bg-app-muted flex items-center justify-center text-app-fg border border-app-border hover:bg-violet-500/20 hover:text-violet-400 transition-all">

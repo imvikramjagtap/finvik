@@ -1,7 +1,8 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { useAppStore } from '@/store/useAppStore';
 import { calcCalendarHeatmap } from '@/lib/calculations/calendar';
-import { formatCurrency, cn } from '@/lib/utils';
+import { cn } from '@/lib/utils';
+import { useMoney } from '@/hooks/useMoney';
 import { toLocalDateString } from '@/lib/date';
 import { ChevronLeft, ChevronRight, CalendarDays } from 'lucide-react';
 
@@ -33,6 +34,7 @@ interface TooltipState {
 
 export default function Calendar() {
   const { expenses, categories, paymentModes } = useAppStore();
+  const { format } = useMoney();
   const [year, setYear] = useState(new Date().getFullYear());
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   
@@ -186,7 +188,7 @@ export default function Calendar() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 md:gap-4 animate-fade-in w-full max-w-full">
         <div className="rounded-2xl p-4 border border-app-border bg-app-card min-w-0">
           <p className="text-xs text-[hsl(215,20%,45%)] mb-1">Total Spent ({year})</p>
-          <p className="text-base md:text-lg font-bold text-violet-600 dark:text-violet-400 truncate">{formatCurrency(totalSpent)}</p>
+          <p className="text-base md:text-lg font-bold text-violet-600 dark:text-violet-400 truncate">{format(totalSpent)}</p>
         </div>
         <div className="rounded-2xl p-4 border border-app-border bg-app-card min-w-0">
           <p className="text-xs text-[hsl(215,20%,45%)] mb-1">Active Days</p>
@@ -194,7 +196,7 @@ export default function Calendar() {
         </div>
         <div className="rounded-2xl p-4 border border-app-border bg-app-card min-w-0">
           <p className="text-xs text-[hsl(215,20%,45%)] mb-1">Highest Day</p>
-          <p className="text-base md:text-lg font-bold text-amber-600 dark:text-amber-400 truncate">{formatCurrency(maxDay.amount)}</p>
+          <p className="text-base md:text-lg font-bold text-amber-600 dark:text-amber-400 truncate">{format(maxDay.amount)}</p>
           {maxDay.date && <p className="text-[10px] text-[hsl(215,20%,35%)] mt-0.5 hidden md:block">{maxDay.date}</p>}
         </div>
       </div>
@@ -387,7 +389,7 @@ export default function Calendar() {
           </div>
           {selectedDateExpenses.length > 0 && (
             <span className="text-xs font-bold px-3 py-1 rounded-full bg-violet-500/10 border border-violet-500/20 text-violet-400 self-start sm:self-auto flex-shrink-0">
-              Spent: {formatCurrency(selectedDateExpenses.reduce((sum, e) => sum + e.amount, 0))}
+              Spent: {format(selectedDateExpenses.reduce((sum, e) => sum + e.amount, 0))}
             </span>
           )}
         </div>
@@ -419,7 +421,7 @@ export default function Calendar() {
                       )}
                     </div>
                   </div>
-                  <span className="text-xs font-bold text-app-fg flex-shrink-0">{formatCurrency(expense.amount)}</span>
+                  <span className="text-xs font-bold text-app-fg flex-shrink-0">{format(expense.amount)}</span>
                 </div>
               );
             })}
@@ -439,7 +441,7 @@ export default function Calendar() {
           style={{ left: tooltip.x + 20, top: tooltip.y - 40 }}
         >
           <p className="text-xs text-[hsl(215,20%,55%)]">{tooltip.date}</p>
-          <p className="text-sm font-semibold text-app-fg">{tooltip.amount > 0 ? formatCurrency(tooltip.amount) : 'No spend'}</p>
+          <p className="text-sm font-semibold text-app-fg">{tooltip.amount > 0 ? format(tooltip.amount) : 'No spend'}</p>
         </div>
       )}
     </div>

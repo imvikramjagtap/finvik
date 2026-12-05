@@ -2,7 +2,9 @@ import React, { useMemo, useState } from 'react';
 import { useAppStore } from '@/store/useAppStore';
 import { calcDailySpend, calcCategoryBreakdown } from '@/lib/calculations/monthly';
 import { calcMonthlyTrend, calcSpendingPercentages } from '@/lib/calculations/analytics';
-import { getCurrentMonth, getMonthLabel, getLast12Months, formatCurrency, cn } from '@/lib/utils';
+import { getCurrentMonth, getMonthLabel, getLast12Months, cn } from '@/lib/utils';
+import { Amount } from '@/components/Amount';
+import { useMoney } from '@/hooks/useMoney';
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   CartesianGrid, LineChart, Line, Legend,
@@ -35,6 +37,7 @@ const tooltipStyle = {
 
 export default function Insights() {
   const { expenses, categories } = useAppStore();
+  const { format, formatAxis } = useMoney();
   const [month, setMonth] = useState(getCurrentMonth());
   const last12 = getLast12Months();
 
@@ -69,7 +72,7 @@ export default function Insights() {
         <div className="min-w-0">
           <h1 className="text-2xl font-bold text-app-fg">Insights</h1>
           <p className="text-[hsl(215,20%,45%)] text-sm mt-0.5 truncate">
-            Total spent: {formatCurrency(totalSpent)}
+            Total spent: {format(totalSpent)}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
@@ -125,9 +128,9 @@ export default function Insights() {
               tick={{ fill: 'hsl(215,20%,45%)', fontSize: 11 }}
               axisLine={false}
               tickLine={false}
-              tickFormatter={v => `₹${(v / 1000).toFixed(0)}k`}
+              tickFormatter={formatAxis}
             />
-            <Tooltip {...tooltipStyle} formatter={(v: any) => formatCurrency(Number(v || 0))} labelFormatter={v => `Day ${v}`} />
+            <Tooltip {...tooltipStyle} formatter={(v: any) => format(Number(v || 0))} labelFormatter={v => `Day ${v}`} />
             <Area type="monotone" dataKey="amount" name="Spent" stroke="#8b5cf6" strokeWidth={2} fill="url(#spendGrad)" />
           </AreaChart>
         </ResponsiveContainer>
@@ -146,7 +149,7 @@ export default function Insights() {
                 tick={{ fill: 'hsl(215,20%,45%)', fontSize: 11 }}
                 axisLine={false}
                 tickLine={false}
-                tickFormatter={v => `₹${(v / 1000).toFixed(0)}k`}
+                tickFormatter={formatAxis}
               />
               <YAxis
                 type="category"
@@ -158,7 +161,7 @@ export default function Insights() {
               />
               <Tooltip
                 {...tooltipStyle}
-                formatter={(v: any) => formatCurrency(Number(v || 0))}
+                formatter={(v: any) => format(Number(v || 0))}
                 labelFormatter={(_, payload) => payload?.[0]?.payload?.categoryName ?? _}
               />
               <Bar dataKey="amount" name="Spent" fill="#8b5cf6" radius={[0, 4, 4, 0]} />
@@ -185,7 +188,7 @@ export default function Insights() {
                   </div>
                 </div>
                 <div className="text-right flex-shrink-0">
-                  <p className="text-sm font-semibold text-app-fg">{formatCurrency(cat.amount)}</p>
+                  <p className="text-sm font-semibold text-app-fg">{format(cat.amount)}</p>
                   <p className="text-xs text-[hsl(215,20%,35%)]">{cat.percentage.toFixed(1)}%</p>
                 </div>
               </div>
@@ -205,9 +208,9 @@ export default function Insights() {
               tick={{ fill: 'hsl(215,20%,45%)', fontSize: 11 }}
               axisLine={false}
               tickLine={false}
-              tickFormatter={v => `₹${(v / 1000).toFixed(0)}k`}
+              tickFormatter={formatAxis}
             />
-            <Tooltip {...tooltipStyle} formatter={(v: any) => formatCurrency(Number(v || 0))} />
+            <Tooltip {...tooltipStyle} formatter={(v: any) => format(Number(v || 0))} />
             <Legend iconType="circle" iconSize={8} formatter={v => <span className="text-app-muted text-xs">{v}</span>} />
             <Line type="monotone" dataKey="need" name="Need" stroke="#38bdf8" strokeWidth={2} dot={false} />
             <Line type="monotone" dataKey="want" name="Want" stroke="#fbbf24" strokeWidth={2} dot={false} />

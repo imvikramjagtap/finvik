@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useAppStore } from '@/store/useAppStore';
 import { calcWeeklySummaries } from '@/lib/calculations/weekly';
-import { getCurrentMonth, getMonthLabel, formatCurrency, cn } from '@/lib/utils';
+import { getCurrentMonth, getMonthLabel, cn } from '@/lib/utils';
+import { Amount } from '@/components/Amount';
+import { useMoney } from '@/hooks/useMoney';
 import { ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle } from 'lucide-react';
 
 function addMonths(month: string, delta: number): string {
@@ -12,6 +14,7 @@ function addMonths(month: string, delta: number): string {
 
 export default function Weekly() {
   const { expenses, settings } = useAppStore();
+  const { format } = useMoney();
   const [month, setMonth] = useState(getCurrentMonth());
   const weeklyLimit = settings.weeklyLimit.amount;
 
@@ -29,7 +32,7 @@ export default function Weekly() {
       <div className="flex items-center justify-between animate-fade-in">
         <div>
           <h1 className="text-2xl font-bold text-app-fg">Weekly Analysis</h1>
-          <p className="text-[hsl(215,20%,45%)] text-sm mt-0.5">Limit: {formatCurrency(weeklyLimit)}/week</p>
+          <p className="text-[hsl(215,20%,45%)] text-sm mt-0.5">Limit: <Amount value={weeklyLimit} />/week</p>
         </div>
         <div className="flex items-center gap-2">
           <button onClick={() => setMonth(m => addMonths(m, -1))}
@@ -47,9 +50,9 @@ export default function Weekly() {
       {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { label: 'Total Spent', value: formatCurrency(totalSpent), color: 'text-violet-600 dark:text-violet-400' },
+          { label: 'Total Spent', value: format(totalSpent), color: 'text-violet-600 dark:text-violet-400' },
           { label: 'Within Limit', value: `${adherentCount}/${weeklySummaries.length} weeks`, color: 'text-emerald-500 dark:text-emerald-400' },
-          { label: 'Avg/Week', value: formatCurrency(weeklySummaries.length ? Math.round(totalSpent / weeklySummaries.length) : 0), color: 'text-app-fg' },
+          { label: 'Avg/Week', value: format(weeklySummaries.length ? Math.round(totalSpent / weeklySummaries.length) : 0), color: 'text-app-fg' },
           { label: 'Over Limit', value: `${weeklySummaries.length - adherentCount} weeks`, color: weeklySummaries.some(w => w.isOverspent) ? 'text-red-500 dark:text-red-400' : 'text-emerald-500 dark:text-emerald-400' },
         ].map(s => (
           <div key={s.label} className="rounded-2xl p-4 border border-app-border bg-app-card animate-fade-in">
@@ -82,9 +85,9 @@ export default function Weekly() {
                   <td className="px-4 py-3.5 text-sm text-[hsl(215,20%,55%)] font-medium">W{w.week}</td>
                   <td className="px-4 py-3.5 text-sm text-[hsl(215,20%,45%)] whitespace-nowrap">{w.label}</td>
                   <td className="px-4 py-3.5">
-                    <span className={cn('text-sm font-semibold', w.isOverspent ? 'text-red-500 dark:text-red-400' : 'text-app-fg')}>{formatCurrency(w.spent)}</span>
+                    <span className={cn('text-sm font-semibold', w.isOverspent ? 'text-red-500 dark:text-red-400' : 'text-app-fg')}>{format(w.spent)}</span>
                   </td>
-                  <td className="px-4 py-3.5 text-sm text-[hsl(215,20%,45%)]">{formatCurrency(w.limit)}</td>
+                  <td className="px-4 py-3.5 text-sm text-[hsl(215,20%,45%)]">{format(w.limit)}</td>
                   <td className="px-4 py-3.5">
                     <div className="flex items-center gap-2">
                       <div className="w-16 bg-app-muted border border-app-border/10 rounded-full h-1.5 overflow-hidden">
@@ -129,8 +132,8 @@ export default function Weekly() {
                   </span>
                 </div>
                 <div className="flex justify-between items-center text-xs">
-                  <span className="text-[hsl(215,20%,45%)]">Spent: <span className={cn('font-semibold', w.isOverspent ? 'text-red-500 dark:text-red-400' : 'text-app-fg')}>{formatCurrency(w.spent)}</span></span>
-                  <span className="text-[hsl(215,20%,45%)]">Limit: <span className="font-semibold text-app-fg">{formatCurrency(w.limit)}</span></span>
+                  <span className="text-[hsl(215,20%,45%)]">Spent: <span className={cn('font-semibold', w.isOverspent ? 'text-red-500 dark:text-red-400' : 'text-app-fg')}>{format(w.spent)}</span></span>
+                  <span className="text-[hsl(215,20%,45%)]">Limit: <span className="font-semibold text-app-fg">{format(w.limit)}</span></span>
                 </div>
                 <div className="flex items-center gap-2">
                   <div className="flex-1 bg-app-muted border border-app-border/10 rounded-full h-1.5 overflow-hidden">

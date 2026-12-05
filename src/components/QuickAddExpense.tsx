@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Plus, ArrowLeft, ArrowRight, Loader2, Calendar, FileText, CheckCircle2 } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
-import { cn, formatCurrency } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import { toLocalDateString, localDateDaysAgo } from '@/lib/date';
+import { useMoney } from '@/hooks/useMoney';
 
 type Step = 'AMOUNT' | 'DESCRIPTION' | 'CATEGORY' | 'PAYMENT_MODE' | 'DATE_NOTES';
 
@@ -10,6 +11,7 @@ const STEPS: Step[] = ['AMOUNT', 'DESCRIPTION', 'CATEGORY', 'PAYMENT_MODE', 'DAT
 
 export function QuickAddExpense() {
   const { addExpense, categories, paymentModes, expenses } = useAppStore();
+  const { format } = useMoney();
 
   // Step states
   const [currentStep, setCurrentStep] = useState<Step>('AMOUNT');
@@ -286,7 +288,7 @@ export function QuickAddExpense() {
               </div>
             </div>
 
-            {amount && <p className="text-xs text-violet-400 font-medium">Spending: {formatCurrency(Number(amount))}</p>}
+            {amount && <p className="text-xs text-violet-400 font-medium">Spending: {format(Number(amount))}</p>}
           </div>
         )}
 
@@ -425,7 +427,7 @@ export function QuickAddExpense() {
             <div className="p-3 bg-app-muted/40 rounded-xl border border-app-border text-xs space-y-1">
               <p className="text-[hsl(215,20%,45%)]">Summary Preview:</p>
               <p className="text-app-fg font-semibold">
-                {formatCurrency(Number(amount))} spent on "{description}"
+                {format(Number(amount))} spent on "{description}"
               </p>
               <p className="text-[hsl(215,20%,50%)]">
                 Category: <span className="text-app-fg font-medium">{selectedCategoryName}</span> · Mode: <span className="text-app-fg font-medium">{selectedPaymentName}</span>
