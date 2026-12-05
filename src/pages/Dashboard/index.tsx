@@ -5,17 +5,10 @@ import { QuickAddExpense } from '@/components/QuickAddExpense';
 import { ExpenseDialog } from '@/components/ExpenseDialog';
 import { calcBudgetSummaries, getCurrentMonth, getMonthLabel } from '@/lib/calculations/budget';
 import { formatCurrency, formatDate, cn } from '@/lib/utils';
-import { Wallet, TrendingDown, Search, Trash2, Edit2, Filter, Receipt } from 'lucide-react';
-import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from 'recharts';
+import { Wallet, Search, Trash2, Edit2, Receipt } from 'lucide-react';
 import type { Expense } from '@/types';
 import { hasSeenTour } from '@/hooks/useTour';
 import { TourPromptDialog } from '@/components/TourPromptDialog';
-
-const PIE_COLORS = {
-  Need: '#38bdf8',
-  Want: '#fbbf24',
-  Saving: '#4ade80',
-};
 
 export default function Dashboard() {
   const { expenses, categories, paymentModes, settings, deleteExpense, privateMode } = useAppStore();
@@ -74,10 +67,6 @@ export default function Dashboard() {
 
   const totalFiltered = useMemo(() => filteredExpenses.reduce((acc, e) => acc + e.amount, 0), [filteredExpenses]);
 
-  const pieData = budgetSummaries
-    .filter(b => b.spent > 0)
-    .map(b => ({ name: b.type, value: b.spent }));
-
   const typeColors = { Need: 'text-sky-400', Want: 'text-amber-400', Saving: 'text-emerald-400' };
   const typeBadge = { Need: 'bg-sky-400/10 text-sky-400 border-sky-400/20', Want: 'bg-amber-400/10 text-amber-400 border-amber-400/20', Saving: 'bg-emerald-400/10 text-emerald-400 border-emerald-400/20' };
 
@@ -116,48 +105,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Quick Add + Chart */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-        <div className="lg:col-span-3">
-          <QuickAddExpense />
-        </div>
-        <div className="lg:col-span-2 rounded-2xl border border-app-border bg-app-card p-6 animate-fade-in">
-          <h2 className="font-semibold text-app-fg text-base mb-4">Spending Breakdown</h2>
-          {pieData.length === 0 ? (
-            <div className="flex items-center justify-center h-40 text-[hsl(215,20%,35%)] text-sm">
-              No expenses this month
-            </div>
-          ) : (
-            <ResponsiveContainer width="100%" height={220}>
-              <PieChart>
-                <Pie
-                  data={pieData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={60}
-                  outerRadius={85}
-                  paddingAngle={4}
-                  dataKey="value"
-                >
-                  {pieData.map((entry) => (
-                    <Cell key={entry.name} fill={PIE_COLORS[entry.name as keyof typeof PIE_COLORS]} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  formatter={(value: any) => formatCurrency(Number(value || 0))}
-                  contentStyle={{ backgroundColor: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: '8px' }}
-                  labelStyle={{ color: 'hsl(var(--foreground))' }}
-                />
-                <Legend
-                  iconType="circle"
-                  iconSize={8}
-                  formatter={(value) => <span className="text-app-muted text-xs">{value}</span>}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          )}
-        </div>
-      </div>
+      <QuickAddExpense />
 
       {/* Stats row */}
       <div id="driver-stats-row" className="grid grid-cols-2 md:grid-cols-4 gap-4 animate-fade-in" style={{ animationDelay: '0.1s' }}>

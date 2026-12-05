@@ -1,14 +1,6 @@
 import type { Expense, WeekSummary } from '@/types';
 import { toLocalDateString } from '@/lib/date';
 
-function getWeekNumber(date: Date): number {
-  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-  const dayNum = d.getUTCDay() || 7;
-  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-  return Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
-}
-
 function getWeeksInMonth(year: number, month: number): { start: Date; end: Date }[] {
   const weeks: { start: Date; end: Date }[] = [];
   const firstDay = new Date(year, month - 1, 1);
@@ -65,19 +57,3 @@ export function calcWeeklySummaries(
   });
 }
 
-export function calcWeeklyTrendForYear(
-  expenses: Expense[],
-  year: number,
-  weeklyLimit: number
-): { week: number; spent: number; limit: number }[] {
-  const byWeek = new Map<number, number>();
-  for (const exp of expenses) {
-    if (!exp.date.startsWith(String(year))) continue;
-    const d = new Date(exp.date);
-    const wn = getWeekNumber(d);
-    byWeek.set(wn, (byWeek.get(wn) ?? 0) + exp.amount);
-  }
-  return Array.from(byWeek.entries())
-    .sort((a, b) => a[0] - b[0])
-    .map(([week, spent]) => ({ week, spent, limit: weeklyLimit }));
-}

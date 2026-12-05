@@ -1,10 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useAppStore } from '@/store/useAppStore';
-import { calcWeeklySummaries, calcWeeklyTrendForYear } from '@/lib/calculations/weekly';
+import { calcWeeklySummaries } from '@/lib/calculations/weekly';
 import { getCurrentMonth, getMonthLabel, formatCurrency, cn } from '@/lib/utils';
-import {
-  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceLine
-} from 'recharts';
 import { ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle } from 'lucide-react';
 
 function addMonths(month: string, delta: number): string {
@@ -12,11 +9,6 @@ function addMonths(month: string, delta: number): string {
   const d = new Date(y, m - 1 + delta, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
-
-const tooltipStyle = {
-  contentStyle: { backgroundColor: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: '8px' },
-  labelStyle: { color: 'hsl(var(--foreground))' },
-};
 
 export default function Weekly() {
   const { expenses, settings } = useAppStore();
@@ -26,11 +18,6 @@ export default function Weekly() {
   const weeklySummaries = useMemo(() =>
     calcWeeklySummaries(expenses, month, weeklyLimit),
     [expenses, month, weeklyLimit]
-  );
-
-  const yearTrend = useMemo(() =>
-    calcWeeklyTrendForYear(expenses, new Date().getFullYear(), weeklyLimit),
-    [expenses, weeklyLimit]
   );
 
   const adherentCount = weeklySummaries.filter(w => !w.isOverspent).length;
@@ -157,24 +144,6 @@ export default function Weekly() {
         </div>
       </div>
 
-      {/* Weekly Trend Chart */}
-      <div className="rounded-2xl border border-app-border bg-app-card p-6 animate-fade-in">
-        <h2 className="font-semibold text-app-fg mb-5">Year-to-Date Weekly Trend</h2>
-        {yearTrend.length === 0 ? (
-          <p className="text-[hsl(215,20%,35%)] text-sm text-center py-8">No data yet</p>
-        ) : (
-          <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={yearTrend}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-              <XAxis dataKey="week" tick={{ fill: 'hsl(215,20%,45%)', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={v => `W${v}`} />
-              <YAxis tick={{ fill: 'hsl(215,20%,45%)', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={v => `₹${(v / 1000).toFixed(0)}k`} />
-              <Tooltip {...tooltipStyle} formatter={(v: any) => formatCurrency(Number(v || 0))} />
-              <ReferenceLine y={weeklyLimit} stroke="#f59e0b" strokeDasharray="5 5" label={{ value: 'Limit', fill: '#f59e0b', fontSize: 11 }} />
-              <Bar dataKey="spent" name="Spent" fill="#8b5cf6" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        )}
-      </div>
     </div>
   );
 }

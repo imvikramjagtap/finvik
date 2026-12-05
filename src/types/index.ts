@@ -75,9 +75,3 @@ export interface DailySpend {
   amount: number;
 }
 
-export interface MonthlyBudgetScore {
-  budgetUsedScore: number;
-  savingsScore: number;
-  weeklyAdherenceScore: number;
-  total: number;
-}

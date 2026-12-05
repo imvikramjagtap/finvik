@@ -1,8 +1,8 @@
 import React, { useMemo } from 'react';
 import { useAppStore } from '@/store/useAppStore';
-import { calcBudgetSummaries, getCurrentMonth } from '@/lib/calculations/budget';
+import { getCurrentMonth } from '@/lib/calculations/budget';
 import { calcCategoryBreakdown } from '@/lib/calculations/monthly';
-import { calcMonthlyTrend, calcSpendingPercentages, calcTopCategories } from '@/lib/calculations/analytics';
+import { calcMonthlyTrend, calcSpendingPercentages } from '@/lib/calculations/analytics';
 import { getLast12Months, formatCurrency, cn } from '@/lib/utils';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
@@ -23,14 +23,9 @@ const tooltipStyle = {
 };
 
 export default function Analytics() {
-  const { expenses, categories, settings, privateMode } = useAppStore();
+  const { expenses, categories } = useAppStore();
   const currentMonth = getCurrentMonth();
   const last12 = getLast12Months();
-
-  const budgetSummaries = useMemo(() =>
-    calcBudgetSummaries(expenses, categories, settings.salary.monthlySalary, settings.budgetRule, currentMonth),
-    [expenses, categories, settings, currentMonth]
-  );
 
   const monthlyTrend = useMemo(() =>
     calcMonthlyTrend(expenses, categories, last12),
@@ -47,47 +42,13 @@ export default function Analytics() {
     [expenses, categories, currentMonth]
   );
 
-  const topCategories = useMemo(() =>
-    calcTopCategories(expenses, categories, currentMonth),
-    [expenses, categories, currentMonth]
-  );
-
   return (
     <div className="p-4 md:p-6 lg:p-8 space-y-6 pb-24 md:pb-8">
       <div className="animate-fade-in">
         <h1 className="text-2xl font-bold text-app-fg">Analytics</h1>
-        <p className="text-[hsl(215,20%,45%)] text-sm mt-0.5">Budget vs Actual · Trends · Breakdown</p>
+        <p className="text-[hsl(215,20%,45%)] text-sm mt-0.5">Trends · Breakdown · Allocation</p>
       </div>
 
-      {/* Budget vs Actual Cards */}
-      <div id="driver-analytics-budget-cards" className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {budgetSummaries.map((b, i) => (
-          <div key={b.type} className={cn('rounded-2xl p-5 border glass-card animate-fade-in', {
-            Need: 'need-bg', Want: 'want-bg', Saving: 'saving-bg',
-          }[b.type])} style={{ animationDelay: `${i * 0.05}s` }}>
-            <div className="flex justify-between items-start mb-3">
-              <span className="text-sm font-medium" style={{ color: typeColors[b.type] }}>{b.type}</span>
-              <span className="text-xs text-[hsl(215,20%,45%)]">{Math.round(b.percent)}%</span>
-            </div>
-            <div className="space-y-1">
-              <div className="flex justify-between text-xs text-[hsl(215,20%,45%)]">
-                <span>Budget</span><span className="text-app-fg font-medium">{privateMode ? '••••' : formatCurrency(b.budget)}</span>
-              </div>
-              <div className="flex justify-between text-xs text-[hsl(215,20%,45%)]">
-                <span>Spent</span><span className="font-medium" style={{ color: typeColors[b.type] }}>{formatCurrency(b.spent)}</span>
-              </div>
-              <div className="flex justify-between text-xs text-[hsl(215,20%,45%)]">
-                <span>Remaining</span><span className="text-app-fg font-medium">{privateMode ? '••••' : formatCurrency(b.remaining)}</span>
-              </div>
-            </div>
-            <div className="mt-3 w-full bg-app-muted border border-app-border/10 rounded-full h-1.5 overflow-hidden">
-              <div className="h-1.5 rounded-full transition-all duration-700" style={{ width: `${Math.min(b.percent, 100)}%`, backgroundColor: typeColors[b.type] }} />
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Spending % */}
       <div className="rounded-2xl border border-app-border bg-app-card p-6 animate-fade-in">
         <h2 className="font-semibold text-app-fg mb-4">Spending Allocation This Month</h2>
         <div className="grid grid-cols-3 gap-4">
@@ -103,7 +64,6 @@ export default function Analytics() {
         </div>
       </div>
 
-      {/* Monthly Trend */}
       <div id="driver-analytics-charts" className="rounded-2xl border border-app-border bg-app-card p-6 animate-fade-in">
         <h2 className="font-semibold text-app-fg mb-5">12-Month Spending Trend</h2>
         <ResponsiveContainer width="100%" height={260}>
@@ -120,7 +80,6 @@ export default function Analytics() {
         </ResponsiveContainer>
       </div>
 
-      {/* Category Breakdown Bar */}
       <div id="driver-analytics-category-breakdown" className="rounded-2xl border border-app-border bg-app-card p-6 animate-fade-in">
         <h2 className="font-semibold text-app-fg mb-5">Category Breakdown</h2>
         {categoryBreakdown.length === 0 ? (
@@ -138,25 +97,23 @@ export default function Analytics() {
         )}
       </div>
 
-      {/* Top Categories Table */}
       <div className="rounded-2xl border border-app-border bg-app-card animate-fade-in">
         <div className="p-5 border-b border-app-border">
-          <h2 className="font-semibold text-app-fg">Top Spending Categories</h2>
+          <h2 className="font-semibold text-app-fg">Category Breakdown</h2>
         </div>
-        <div className="divide-y divide-app-border">
-          {topCategories.length === 0 ? (
-            <p className="text-[hsl(215,20%,35%)] text-sm text-center py-8">No data this month</p>
-          ) : (
-            topCategories.map((cat, i) => (
+        {categoryBreakdown.length === 0 ? (
+          <p className="text-[hsl(215,20%,35%)] text-sm text-center py-8">No expenses this month</p>
+        ) : (
+          <div className="divide-y divide-app-border">
+            {categoryBreakdown.map(cat => (
               <div key={cat.categoryId} className="flex items-center gap-4 px-5 py-3.5 hover:bg-app-muted transition-colors">
-                <span className="text-[hsl(215,20%,35%)] text-sm font-mono w-5">#{i + 1}</span>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 mb-1.5">
                     <span className="text-sm font-medium text-app-fg truncate">{cat.categoryName}</span>
                     <span className={cn('inline-flex px-1.5 py-0.5 rounded-full text-xs border', typeBadge[cat.budgetType])}>{cat.budgetType}</span>
                   </div>
-                  <div className="mt-1.5 w-full bg-app-muted border border-app-border/10 rounded-full h-1.5 overflow-hidden">
-                    <div className="h-1.5 rounded-full" style={{ width: `${cat.percentage}%`, backgroundColor: typeColors[cat.budgetType] }} />
+                  <div className="w-full bg-app-muted border border-app-border/10 rounded-full h-1.5 overflow-hidden">
+                    <div className="h-1.5 rounded-full transition-all" style={{ width: `${cat.percentage}%`, backgroundColor: typeColors[cat.budgetType] }} />
                   </div>
                 </div>
                 <div className="text-right flex-shrink-0">
@@ -164,9 +121,9 @@ export default function Analytics() {
                   <p className="text-xs text-[hsl(215,20%,35%)]">{cat.percentage.toFixed(1)}%</p>
                 </div>
               </div>
-            ))
-          )}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
