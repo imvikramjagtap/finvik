@@ -63,7 +63,7 @@ export function startWelcomeTour() {
       popover: {
         title: '🗂 Navigation',
         description:
-          'Each tab shows a different view — Analytics for breakdowns, Weekly/Monthly for time-based tracking, Calendar to see spending by day.',
+          'Each tab shows a different view — Insights for trends and breakdowns, Weekly for limits, Calendar to see spending by day.',
         side: 'right',
         align: 'center',
       },
@@ -113,9 +113,8 @@ export function hasSeenTour(): boolean {
 export type TourFeature =
   | 'adding-expense'
   | 'dashboard'
-  | 'analytics'
+  | 'insights'
   | 'weekly'
-  | 'monthly'
   | 'calendar'
   | 'settings'
   | 'private-mode';
@@ -128,14 +127,11 @@ export function startFeatureTour(feature: TourFeature, navigate: (path: string) 
     case 'dashboard':
       startDashboardTour(navigate);
       break;
-    case 'analytics':
-      startAnalyticsTour(navigate);
+    case 'insights':
+      startInsightsTour(navigate);
       break;
     case 'weekly':
       startWeeklyTour(navigate);
-      break;
-    case 'monthly':
-      startMonthlyTour(navigate);
       break;
     case 'calendar':
       startCalendarTour(navigate);
@@ -229,34 +225,43 @@ function startDashboardTour(navigate: (path: string) => void) {
   }, 400);
 }
 
-function startAnalyticsTour(navigate: (path: string) => void) {
-  navigate('/analytics');
+function startInsightsTour(navigate: (path: string) => void) {
+  navigate('/insights');
   setTimeout(() => {
     makeDriver([
       {
-        element: '#driver-analytics-charts',
+        element: '#driver-insights-allocation',
         popover: {
-          title: '📈 Analytics Overview',
+          title: 'Spending Allocation',
           description:
-            'See a visual breakdown of your spending across Needs, Wants, and Savings for the selected month.',
+            'See how this month’s spend splits across Needs, Wants, and Savings.',
           side: 'bottom',
         },
       },
       {
-        element: '#driver-analytics-budget-cards',
+        element: '#driver-insights-daily',
         popover: {
-          title: '🗂 Budget vs Actual',
+          title: 'Daily Spending',
           description:
-            'Each card compares how much you budgeted vs how much you actually spent, with a percentage used indicator.',
+            'A day-by-day chart for the selected month. Use the month stepper to compare periods.',
           side: 'top',
         },
       },
       {
-        element: '#driver-analytics-category-breakdown',
+        element: '#driver-insights-categories',
         popover: {
-          title: '🔍 Category Breakdown',
+          title: 'Category Breakdown',
           description:
-            'See exactly which categories consumed most of your budget this month.',
+            'See which categories consumed most of your budget this month.',
+          side: 'top',
+        },
+      },
+      {
+        element: '#driver-insights-trend',
+        popover: {
+          title: '12-Month Trend',
+          description:
+            'Track Needs, Wants, and Savings across the last twelve months.',
           side: 'top',
         },
       },
@@ -273,52 +278,8 @@ function startWeeklyTour(navigate: (path: string) => void) {
         popover: {
           title: '📅 Weekly Tracking',
           description:
-            'Each card represents one week of the current month. See how much you spent vs your weekly spending limit.',
+            'Each row represents one week of the current month. See how much you spent vs your weekly spending limit.',
           side: 'bottom',
-        },
-      },
-      {
-        element: '#driver-weekly-chart',
-        popover: {
-          title: '📊 Weekly Chart',
-          description:
-            'A visual bar chart showing weekly spending vs your weekly limit. Bars turn red when you exceed the limit.',
-          side: 'top',
-        },
-      },
-    ]).drive();
-  }, 400);
-}
-
-function startMonthlyTour(navigate: (path: string) => void) {
-  navigate('/monthly');
-  setTimeout(() => {
-    makeDriver([
-      {
-        element: '#driver-monthly-score',
-        popover: {
-          title: '🏆 Budget Score',
-          description:
-            'A score out of 100 that rates your financial health for the month — based on how well you stuck to your budget, savings, and weekly limits.',
-          side: 'bottom',
-        },
-      },
-      {
-        element: '#driver-monthly-chart',
-        popover: {
-          title: '📈 Daily Spend Chart',
-          description:
-            'A line chart of your spending day by day across the month. Spot spikes and quiet periods at a glance.',
-          side: 'top',
-        },
-      },
-      {
-        element: '#driver-monthly-breakdown',
-        popover: {
-          title: '📋 Category Breakdown',
-          description:
-            'A ranked list of how much you spent per category this month.',
-          side: 'top',
         },
       },
     ]).drive();
@@ -328,26 +289,26 @@ function startMonthlyTour(navigate: (path: string) => void) {
 function startCalendarTour(navigate: (path: string) => void) {
   navigate('/calendar');
   setTimeout(() => {
-    makeDriver([
-      {
+    const steps: DriveStep[] = [];
+    if (document.querySelector('#driver-calendar-grid')) {
+      steps.push({
         element: '#driver-calendar-grid',
         popover: {
-          title: '🗓 Calendar View',
+          title: 'Calendar heatmap',
           description:
-            'Each day shows a dot if you have expenses. The dot color and size indicates how much you spent relative to your daily average.',
+            'Each cell is a day. Color intensity reflects how much you spent. Tap a day to inspect it.',
           side: 'bottom',
         },
+      });
+    }
+    steps.push({
+      popover: {
+        title: 'Day details',
+        description:
+          'Selecting a day shows the expenses logged on that date below the calendar.',
       },
-      {
-        element: '#driver-calendar-summary',
-        popover: {
-          title: '📋 Day Summary',
-          description:
-            'Click any day to see a breakdown of exactly what you spent on that date.',
-          side: 'top',
-        },
-      },
-    ]).drive();
+    });
+    makeDriver(steps).drive();
   }, 400);
 }
 
