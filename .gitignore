@@ -34,3 +34,7 @@ brag-output*/
 
 # Hyperframes temporary artifacts
 .hyperframes/
+
+# Agent skills (local only)
+.agents/
+skills-lock.json

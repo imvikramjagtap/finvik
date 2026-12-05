@@ -1,5 +1,4 @@
-import type { Expense, Category, CategoryBreakdown } from '@/types';
-import { calcCategoryBreakdown } from './monthly';
+import type { Expense, Category } from '@/types';
 
 export interface MonthlyTrendPoint {
   month: string;
@@ -55,12 +54,4 @@ export function calcSpendingPercentages(
     want: Math.round((want / total) * 100),
     saving: Math.round((saving / total) * 100),
   };
-}
-
-export function calcTopCategories(
-  expenses: Expense[],
-  categories: Category[],
-  month: string
-): CategoryBreakdown[] {
-  return calcCategoryBreakdown(expenses, categories, month).slice(0, 5);
 }

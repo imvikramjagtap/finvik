@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useAppStore } from '@/store/useAppStore';
-import { formatCurrency, downloadFile, cn } from '@/lib/utils';
+import { downloadFile, cn } from '@/lib/utils';
+import { useMoney } from '@/hooks/useMoney';
 import { storageService } from '@/lib/storage';
 import {
-  Settings2, Plus, Trash2, Edit2, Check, X, Download, Upload,
-  DollarSign, PieChart, CreditCard, Tag, Calendar, AlertTriangle
+  Plus, Trash2, Edit2, Check, X, Download, Upload,
+  DollarSign, CreditCard, Tag, AlertTriangle, Sun, Moon, HelpCircle, ChevronRight, Palette
 } from 'lucide-react';
 import type { Category, PaymentMode } from '@/types';
 
@@ -31,7 +33,7 @@ function SectionHeader({ icon: Icon, title, description }: { icon: React.Element
         <Icon className="w-4 h-4 text-violet-400" />
       </div>
       <div>
-        <h2 className="font-semibold text-white text-base">{title}</h2>
+        <h2 className="font-semibold text-app-fg text-base">{title}</h2>
         <p className="text-xs text-[hsl(215,20%,45%)]">{description}</p>
       </div>
     </div>
@@ -44,13 +46,21 @@ const cardCls = 'rounded-2xl border border-app-border bg-app-card p-6 animate-fa
 export default function Settings() {
   const {
     settings, saveSettings,
+    expenses,
     categories, addCategory, updateCategory, deleteCategory,
     paymentModes, addPaymentMode, updatePaymentMode, deletePaymentMode,
     importData, resetData,
     privateMode,
+    theme, toggleTheme,
   } = useAppStore();
+  const { format } = useMoney();
 
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<
+    | { kind: 'category'; id: string; name: string; usage: number }
+    | { kind: 'payment'; id: string; name: string; usage: number }
+    | null
+  >(null);
 
   // Settings form
   const { register, handleSubmit, formState: { errors, isSubmitting, isDirty }, reset } = useForm<SettingsForm>({
@@ -119,11 +129,29 @@ export default function Settings() {
     setEditingPm(null);
   }
 
-  // Export/Import
+  function requestDeleteCategory(cat: Category) {
+    const usage = expenses.filter(e => e.categoryId === cat.id).length;
+    setDeleteTarget({ kind: 'category', id: cat.id, name: cat.name, usage });
+  }
+
+  function requestDeletePayment(pm: PaymentMode) {
+    const usage = expenses.filter(e => e.paymentModeId === pm.id).length;
+    setDeleteTarget({ kind: 'payment', id: pm.id, name: pm.name, usage });
+  }
+
+  function confirmDeleteTarget() {
+    if (!deleteTarget) return;
+    if (deleteTarget.kind === 'category') deleteCategory(deleteTarget.id);
+    else deletePaymentMode(deleteTarget.id);
+    setDeleteTarget(null);
+  }
+
   function handleExportJSON() {
+    if (privateMode) return;
     downloadFile(storageService.exportJSON(), 'myfintech-export.json', 'application/json');
   }
   function handleExportCSV() {
+    if (privateMode) return;
     downloadFile(storageService.exportCSV(), 'myfintech-expenses.csv', 'text/csv');
   }
   function handleImport(e: React.ChangeEvent<HTMLInputElement>) {
@@ -155,7 +183,38 @@ export default function Settings() {
         <p className="text-[hsl(215,20%,45%)] text-sm mt-0.5">Configure your financial setup</p>
       </div>
 
-      {/* Salary & Budget Rule */}
+      <div id="driver-appearance" className={cardCls}>
+        <SectionHeader icon={Palette} title="Appearance" description="Theme and guides" />
+        <div className="space-y-3">
+          <button
+            id="driver-theme-toggle"
+            type="button"
+            onClick={toggleTheme}
+            className="flex items-center justify-between w-full min-h-11 px-3 py-2.5 rounded-xl bg-app-muted border border-app-border text-sm font-medium text-app-fg hover:opacity-90 transition-colors cursor-pointer"
+          >
+            <span className="flex items-center gap-3">
+              {theme === 'dark' ? <Moon className="w-4 h-4 text-violet-400" /> : <Sun className="w-4 h-4 text-amber-500" />}
+              <span>{theme === 'dark' ? 'Dark mode' : 'Light mode'}</span>
+            </span>
+            <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-app-card border border-app-border text-[hsl(215,20%,45%)]">
+              Theme
+            </span>
+          </button>
+
+          <Link
+            id="driver-settings-help"
+            to="/help"
+            className="flex items-center justify-between w-full min-h-11 px-3 py-2.5 rounded-xl bg-app-muted border border-app-border text-sm font-medium text-app-fg hover:opacity-90 transition-colors"
+          >
+            <span className="flex items-center gap-3">
+              <HelpCircle className="w-4 h-4 text-violet-400" />
+              <span>Help & Guides</span>
+            </span>
+            <ChevronRight className="w-4 h-4 text-[hsl(215,20%,45%)]" />
+          </Link>
+        </div>
+      </div>
+
       <div id="driver-salary-input" className={cardCls}>
         <SectionHeader icon={DollarSign} title="Salary & Budget Rule" description="50/30/20 rule configuration" />
         <form onSubmit={handleSubmit(onSaveSettings)} className="space-y-4">
@@ -173,7 +232,7 @@ export default function Settings() {
               </>
             )}
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div id="driver-budget-rule" className="grid grid-cols-3 gap-3">
             {([['needPercent', 'Needs %', '#38bdf8'], ['wantPercent', 'Wants %', '#fbbf24'], ['savingPercent', 'Savings %', '#4ade80']] as const).map(([field, label, color]) => (
               <div key={field}>
                 <label className="text-xs mb-1.5 block font-medium" style={{ color }}>{label}</label>
@@ -184,7 +243,14 @@ export default function Settings() {
           {errors.needPercent && <p className="text-red-400 text-xs">{errors.needPercent.message}</p>}
           <div>
             <label className="text-xs text-[hsl(215,20%,45%)] mb-1.5 block font-medium">Weekly Spending Limit (₹)</label>
-            <input type="number" {...register('weeklyLimit', { valueAsNumber: true })} className={inputCls} />
+            {privateMode ? (
+              <div className="flex items-center justify-between w-full bg-app-muted border border-app-border rounded-lg px-3 py-2.5 text-sm text-[hsl(215,20%,45%)]">
+                <span>{format(settings.weeklyLimit.amount)}</span>
+                <span className="text-[10px] text-violet-400 font-semibold uppercase tracking-wider">Private Mode Active</span>
+              </div>
+            ) : (
+              <input type="number" {...register('weeklyLimit', { valueAsNumber: true })} className={inputCls} />
+            )}
           </div>
           <div className="flex gap-3">
             <button type="submit"
@@ -248,10 +314,12 @@ export default function Settings() {
                     ) : (
                       <>
                         <span className="flex-1 text-sm text-app-fg">{cat.name}</span>
-                        <button onClick={() => startEditCat(cat)} className="text-[hsl(215,20%,35%)] hover:text-violet-400 transition-colors">
+                        <button onClick={() => startEditCat(cat)} aria-label={`Edit ${cat.name}`}
+                          className="min-h-11 min-w-11 inline-flex items-center justify-center text-[hsl(215,20%,35%)] hover:text-violet-400 transition-colors">
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
-                        <button onClick={() => deleteCategory(cat.id)} className="text-[hsl(215,20%,35%)] hover:text-red-400 transition-colors">
+                        <button onClick={() => requestDeleteCategory(cat)} aria-label={`Delete ${cat.name}`}
+                          className="min-h-11 min-w-11 inline-flex items-center justify-center text-[hsl(215,20%,35%)] hover:text-red-400 transition-colors">
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </>
@@ -293,10 +361,12 @@ export default function Settings() {
               ) : (
                 <>
                   <span className="flex-1 text-sm text-app-fg">{pm.name}</span>
-                  <button onClick={() => startEditPm(pm)} className="text-[hsl(215,20%,35%)] hover:text-violet-400 transition-colors">
+                  <button onClick={() => startEditPm(pm)} aria-label={`Edit ${pm.name}`}
+                    className="min-h-11 min-w-11 inline-flex items-center justify-center text-[hsl(215,20%,35%)] hover:text-violet-400 transition-colors">
                     <Edit2 className="w-3.5 h-3.5" />
                   </button>
-                  <button onClick={() => deletePaymentMode(pm.id)} className="text-[hsl(215,20%,35%)] hover:text-red-400 transition-colors">
+                  <button onClick={() => requestDeletePayment(pm)} aria-label={`Delete ${pm.name}`}
+                    className="min-h-11 min-w-11 inline-flex items-center justify-center text-[hsl(215,20%,35%)] hover:text-red-400 transition-colors">
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </>
@@ -306,18 +376,28 @@ export default function Settings() {
         </div>
       </div>
 
-      {/* Export / Import */}
       <div className={cardCls}>
         <SectionHeader icon={Download} title="Data Management" description="Export or import your financial data" />
         <div className="space-y-3">
+          {privateMode && (
+            <p className="text-xs text-amber-500 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
+              Turn off Private Mode to export. Exports include full amounts and salary — they are never masked or rewritten.
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-3">
-            <button onClick={handleExportJSON}
-              className="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-app-border text-sm text-[hsl(215,20%,65%)] hover:bg-app-muted hover:text-app-fg transition-all">
+            <button
+              onClick={handleExportJSON}
+              disabled={privateMode}
+              className="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-app-border text-sm text-[hsl(215,20%,65%)] hover:bg-app-muted hover:text-app-fg transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+            >
               <Download className="w-4 h-4" />
               Export JSON
             </button>
-            <button onClick={handleExportCSV}
-              className="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-app-border text-sm text-[hsl(215,20%,65%)] hover:bg-app-muted hover:text-app-fg transition-all">
+            <button
+              onClick={handleExportCSV}
+              disabled={privateMode}
+              className="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-app-border text-sm text-[hsl(215,20%,65%)] hover:bg-app-muted hover:text-app-fg transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+            >
               <Download className="w-4 h-4" />
               Export CSV
             </button>
@@ -346,6 +426,45 @@ export default function Settings() {
           </button>
         </div>
       </div>
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-fade-in">
+          <div className="bg-app-card border border-app-border rounded-2xl p-6 max-w-sm w-full shadow-2xl relative animate-slide-in">
+            <div className="w-12 h-12 rounded-full bg-red-500/10 flex items-center justify-center mb-4">
+              <AlertTriangle className="w-6 h-6 text-red-500" />
+            </div>
+            <h2 className="text-xl font-bold text-app-fg mb-2">
+              Delete {deleteTarget.kind === 'category' ? 'category' : 'payment mode'}?
+            </h2>
+            <p className="text-sm text-[hsl(215,20%,45%)] mb-2">
+              Remove <span className="font-semibold text-app-fg">{deleteTarget.name}</span>?
+            </p>
+            {deleteTarget.usage > 0 && (
+              <p className="text-sm text-amber-500 mb-4">
+                {deleteTarget.usage} expense{deleteTarget.usage === 1 ? '' : 's'} currently use this{' '}
+                {deleteTarget.kind === 'category' ? 'category' : 'payment mode'}. Those expenses will keep the old id until you edit them.
+              </p>
+            )}
+            {deleteTarget.usage === 0 && (
+              <p className="text-sm text-[hsl(215,20%,45%)] mb-4">This action cannot be undone.</p>
+            )}
+            <div className="flex gap-3">
+              <button
+                onClick={() => setDeleteTarget(null)}
+                className="flex-1 min-h-11 py-2.5 rounded-xl border border-app-border text-sm font-semibold text-app-fg hover:bg-app-muted transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmDeleteTarget}
+                className="flex-1 min-h-11 py-2.5 rounded-xl bg-red-500 text-white text-sm font-semibold hover:bg-red-600 transition-colors"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Reset Confirmation Modal */}
       {showResetConfirm && (

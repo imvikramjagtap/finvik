@@ -104,6 +104,10 @@ body {
   scrollbar-width: none;
 }
 
+.safe-area-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 /* Glass card */
 .glass-card {
   background: rgba(255, 255, 255, 0.03);

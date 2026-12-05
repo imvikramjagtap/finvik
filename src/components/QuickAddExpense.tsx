@@ -1,25 +1,29 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Plus, ArrowLeft, ArrowRight, Loader2, Calendar, FileText, CheckCircle2 } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
-import { cn, formatCurrency } from '@/lib/utils';
+import { cn } from '@/lib/utils';
+import { toLocalDateString, localDateDaysAgo } from '@/lib/date';
+import { useMoney } from '@/hooks/useMoney';
 
 type Step = 'AMOUNT' | 'DESCRIPTION' | 'CATEGORY' | 'PAYMENT_MODE' | 'DATE_NOTES';
 
 const STEPS: Step[] = ['AMOUNT', 'DESCRIPTION', 'CATEGORY', 'PAYMENT_MODE', 'DATE_NOTES'];
+const DEFAULT_SUGGESTIONS = ['Coffee', 'Groceries', 'Food Delivery', 'Uber/Ride', 'Rent/Bills', 'Shopping', 'Dining Out', 'Medicines'];
 
 export function QuickAddExpense() {
-  const { addExpense, categories, paymentModes, expenses } = useAppStore();
+  const { addExpense, categories, paymentModes, expenses, quickAddOpen, closeQuickAdd } = useAppStore();
+  const { format } = useMoney();
 
   // Step states
   const [currentStep, setCurrentStep] = useState<Step>('AMOUNT');
-  const [direction, setDirection] = useState<'next' | 'prev'>('next');
+  const [, setDirection] = useState<'next' | 'prev'>('next');
 
   // Value states
   const [amount, setAmount] = useState<string>('');
   const [description, setDescription] = useState<string>('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
   const [selectedPaymentModeId, setSelectedPaymentModeId] = useState<string>('');
-  const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState<string>(toLocalDateString());
   const [notes, setNotes] = useState<string>('');
 
   // UI States
@@ -42,11 +46,9 @@ export function QuickAddExpense() {
     return list;
   }, [expenses]);
 
-  const defaultSuggestions = ['Coffee', 'Groceries', 'Food Delivery', 'Uber/Ride', 'Rent/Bills', 'Shopping', 'Dining Out', 'Medicines'];
-
   const suggestions = useMemo(() => {
     const list = [...recentDescriptions];
-    for (const item of defaultSuggestions) {
+    for (const item of DEFAULT_SUGGESTIONS) {
       if (!list.map(s => s.toLowerCase()).includes(item.toLowerCase()) && list.length < 8) {
         list.push(item);
       }
@@ -126,7 +128,7 @@ export function QuickAddExpense() {
     setDescription('');
     setSelectedCategoryId('');
     setSelectedPaymentModeId('');
-    setDate(new Date().toISOString().split('T')[0]);
+    setDate(toLocalDateString());
     setNotes('');
     setErrorMsg(null);
   };
@@ -151,8 +153,9 @@ export function QuickAddExpense() {
       setTimeout(() => {
         setSuccess(false);
         handleReset();
-      }, 2000);
-    } catch (err) {
+        if (quickAddOpen) closeQuickAdd();
+      }, 1200);
+    } catch {
       setErrorMsg('Failed to save expense');
     } finally {
       setIsSaving(false);
@@ -285,7 +288,7 @@ export function QuickAddExpense() {
               </div>
             </div>
 
-            {amount && <p className="text-xs text-violet-400 font-medium">Spending: {formatCurrency(Number(amount))}</p>}
+            {amount && <p className="text-xs text-violet-400 font-medium">Spending: {format(Number(amount))}</p>}
           </div>
         )}
 
@@ -376,8 +379,8 @@ export function QuickAddExpense() {
               </span>
               <div className="flex gap-2">
                 {[
-                  { label: 'Today', value: new Date().toISOString().split('T')[0] },
-                  { label: 'Yesterday', value: new Date(Date.now() - 86400000).toISOString().split('T')[0] },
+                  { label: 'Today', value: toLocalDateString() },
+                  { label: 'Yesterday', value: localDateDaysAgo(1) },
                 ].map(dOpt => (
                   <button
                     key={dOpt.label}
@@ -424,7 +427,7 @@ export function QuickAddExpense() {
             <div className="p-3 bg-app-muted/40 rounded-xl border border-app-border text-xs space-y-1">
               <p className="text-[hsl(215,20%,45%)]">Summary Preview:</p>
               <p className="text-app-fg font-semibold">
-                {formatCurrency(Number(amount))} spent on "{description}"
+                {format(Number(amount))} spent on "{description}"
               </p>
               <p className="text-[hsl(215,20%,50%)]">
                 Category: <span className="text-app-fg font-medium">{selectedCategoryName}</span> · Mode: <span className="text-app-fg font-medium">{selectedPaymentName}</span>

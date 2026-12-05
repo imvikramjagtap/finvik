@@ -24,14 +24,31 @@ function makeDriver(steps: DriveStep[], onComplete?: () => void) {
 // ─────────────────────────────────────────────
 // WELCOME TOUR — runs once after onboarding
 // ─────────────────────────────────────────────
+function existingSteps(steps: DriveStep[]): DriveStep[] {
+  return steps.filter(step => {
+    if (!step.element) return true;
+    if (typeof step.element === 'string') return !!document.querySelector(step.element);
+    return true;
+  });
+}
+
+function driveExisting(steps: DriveStep[], fallback?: DriveStep) {
+  const filtered = existingSteps(steps);
+  makeDriver(
+    filtered.length
+      ? filtered
+      : [fallback ?? { popover: { title: 'Tour', description: 'Nothing to highlight on this screen right now.' } }]
+  ).drive();
+}
+
 export function startWelcomeTour() {
   localStorage.setItem(TOUR_SEEN_KEY, 'true');
 
-  const driverObj = makeDriver([
+  const steps = existingSteps([
     {
       element: '#driver-add-expense',
       popover: {
-        title: '👋 Welcome to FinVik!',
+        title: 'Welcome to FinVik!',
         description:
           'This is your quick add panel. Log a spend in seconds — just answer a few questions one at a time.',
         side: 'right',
@@ -41,7 +58,7 @@ export function startWelcomeTour() {
     {
       element: '#driver-stats-row',
       popover: {
-        title: '📊 Your month at a glance',
+        title: 'Your month at a glance',
         description:
           'See your total spend, remaining balance, and transaction count for the current month — always up to date.',
         side: 'bottom',
@@ -51,7 +68,7 @@ export function startWelcomeTour() {
     {
       element: '#driver-budget-cards',
       popover: {
-        title: '🧮 50 / 30 / 20 Budget Tracking',
+        title: '50 / 30 / 20 Budget Tracking',
         description:
           'Three cards track your Needs, Wants, and Savings separately. Color changes to red when you go over budget.',
         side: 'top',
@@ -61,28 +78,19 @@ export function startWelcomeTour() {
     {
       element: '#driver-nav-sidebar',
       popover: {
-        title: '🗂 Navigation',
+        title: 'Navigation',
         description:
-          'Each tab shows a different view — Analytics for breakdowns, Weekly/Monthly for time-based tracking, Calendar to see spending by day.',
+          'Each tab shows a different view — Insights for trends and breakdowns, Weekly for limits, Calendar to see spending by day.',
         side: 'right',
         align: 'center',
       },
     },
     {
-      element: '#driver-theme-toggle',
-      popover: {
-        title: '🌙 Light & Dark Mode',
-        description: 'Switch between light and dark mode here anytime.',
-        side: 'top',
-        align: 'start',
-      },
-    },
-    {
       element: '#driver-private-toggle',
       popover: {
-        title: '🔒 Private Mode',
+        title: 'Private Mode',
         description:
-          'Hides all your income and budget figures — great for sharing your screen. Percentages and charts remain visible.',
+          'Hides money amounts across the app — great for sharing your screen. Percentages and progress bars remain visible.',
         side: 'top',
         align: 'start',
       },
@@ -90,16 +98,20 @@ export function startWelcomeTour() {
     {
       element: '#driver-settings-nav',
       popover: {
-        title: '⚙️ Settings',
+        title: 'Settings',
         description:
-          'Update your monthly salary, tweak the budget split, or manage categories and payment methods anytime.',
+          'Update salary and budget, switch theme, open Help & Guides, and manage categories anytime.',
         side: 'right',
         align: 'start',
       },
     },
   ]);
 
-  driverObj.drive();
+  makeDriver(
+    steps.length
+      ? steps
+      : [{ popover: { title: 'Welcome to FinVik', description: 'Use the bottom nav and Add button to get started.' } }]
+  ).drive();
 }
 
 export function hasSeenTour(): boolean {
@@ -113,9 +125,8 @@ export function hasSeenTour(): boolean {
 export type TourFeature =
   | 'adding-expense'
   | 'dashboard'
-  | 'analytics'
+  | 'insights'
   | 'weekly'
-  | 'monthly'
   | 'calendar'
   | 'settings'
   | 'private-mode';
@@ -128,14 +139,11 @@ export function startFeatureTour(feature: TourFeature, navigate: (path: string) 
     case 'dashboard':
       startDashboardTour(navigate);
       break;
-    case 'analytics':
-      startAnalyticsTour(navigate);
+    case 'insights':
+      startInsightsTour(navigate);
       break;
     case 'weekly':
       startWeeklyTour(navigate);
-      break;
-    case 'monthly':
-      startMonthlyTour(navigate);
       break;
     case 'calendar':
       startCalendarTour(navigate);
@@ -152,11 +160,11 @@ export function startFeatureTour(feature: TourFeature, navigate: (path: string) 
 function startAddExpenseTour(navigate: (path: string) => void) {
   navigate('/');
   setTimeout(() => {
-    makeDriver([
+    driveExisting([
       {
         element: '#driver-add-expense',
         popover: {
-          title: '➕ Adding an Expense',
+          title: 'Adding an Expense',
           description:
             'Click here to start adding. The triage wizard walks you through one question at a time.',
           side: 'right',
@@ -166,7 +174,7 @@ function startAddExpenseTour(navigate: (path: string) => void) {
       {
         element: '#driver-expense-amount',
         popover: {
-          title: '1️⃣ Enter the Amount',
+          title: 'Enter the Amount',
           description:
             'Type the amount you spent. Press Enter or tap Continue to move to the next step.',
           side: 'bottom',
@@ -175,7 +183,7 @@ function startAddExpenseTour(navigate: (path: string) => void) {
       {
         element: '#driver-expense-suggestions',
         popover: {
-          title: '2️⃣ What was it for?',
+          title: 'What was it for?',
           description:
             'Type a description or tap one of the suggestion chips. Chips from recent expenses auto-fill the Category and Payment Mode too!',
           side: 'bottom',
@@ -184,24 +192,24 @@ function startAddExpenseTour(navigate: (path: string) => void) {
       {
         element: '#driver-add-expense',
         popover: {
-          title: '✅ Category → Payment → Save',
+          title: 'Category → Payment → Save',
           description:
             'After the description, pick a category and payment method. Each tap advances automatically. The whole flow takes under 10 seconds.',
           side: 'right',
         },
       },
-    ]).drive();
+    ]);
   }, 400);
 }
 
 function startDashboardTour(navigate: (path: string) => void) {
   navigate('/');
   setTimeout(() => {
-    makeDriver([
+    driveExisting([
       {
         element: '#driver-stats-row',
         popover: {
-          title: '📊 Stats Row',
+          title: 'Stats Row',
           description:
             'Your monthly summary — total spent, remaining balance, transaction count, and your savings goal progress.',
           side: 'bottom',
@@ -210,7 +218,7 @@ function startDashboardTour(navigate: (path: string) => void) {
       {
         element: '#driver-budget-cards',
         popover: {
-          title: '💳 Budget Cards',
+          title: 'Budget Cards',
           description:
             'One card per budget type. The progress bar fills as you spend. It turns red if you go over budget for that category.',
           side: 'top',
@@ -219,146 +227,134 @@ function startDashboardTour(navigate: (path: string) => void) {
       {
         element: '#driver-recent-transactions',
         popover: {
-          title: '🧾 Recent Transactions',
+          title: 'Recent Transactions',
           description:
             'Your latest expenses are listed here. Tap any transaction to delete or see its details.',
           side: 'top',
         },
       },
-    ]).drive();
+    ]);
   }, 400);
 }
 
-function startAnalyticsTour(navigate: (path: string) => void) {
-  navigate('/analytics');
+function startInsightsTour(navigate: (path: string) => void) {
+  navigate('/insights');
   setTimeout(() => {
-    makeDriver([
+    driveExisting([
       {
-        element: '#driver-analytics-charts',
+        element: '#driver-insights-allocation',
         popover: {
-          title: '📈 Analytics Overview',
+          title: 'Spending Allocation',
           description:
-            'See a visual breakdown of your spending across Needs, Wants, and Savings for the selected month.',
+            'See how this month’s spend splits across Needs, Wants, and Savings.',
           side: 'bottom',
         },
       },
       {
-        element: '#driver-analytics-budget-cards',
+        element: '#driver-insights-daily',
         popover: {
-          title: '🗂 Budget vs Actual',
+          title: 'Daily Spending',
           description:
-            'Each card compares how much you budgeted vs how much you actually spent, with a percentage used indicator.',
+            'A day-by-day chart for the selected month. Use the month stepper to compare periods.',
           side: 'top',
         },
       },
       {
-        element: '#driver-analytics-category-breakdown',
+        element: '#driver-insights-categories',
         popover: {
-          title: '🔍 Category Breakdown',
+          title: 'Category Breakdown',
           description:
-            'See exactly which categories consumed most of your budget this month.',
+            'See which categories consumed most of your budget this month.',
           side: 'top',
         },
       },
-    ]).drive();
+      {
+        element: '#driver-insights-trend',
+        popover: {
+          title: '12-Month Trend',
+          description:
+            'Track Needs, Wants, and Savings across the last twelve months.',
+          side: 'top',
+        },
+      },
+    ]);
   }, 400);
 }
 
 function startWeeklyTour(navigate: (path: string) => void) {
   navigate('/weekly');
   setTimeout(() => {
-    makeDriver([
+    driveExisting([
       {
         element: '#driver-weekly-summary',
         popover: {
-          title: '📅 Weekly Tracking',
+          title: 'Weekly Tracking',
           description:
-            'Each card represents one week of the current month. See how much you spent vs your weekly spending limit.',
+            'Each row represents one week of the current month. See how much you spent vs your weekly spending limit.',
           side: 'bottom',
         },
       },
-      {
-        element: '#driver-weekly-chart',
-        popover: {
-          title: '📊 Weekly Chart',
-          description:
-            'A visual bar chart showing weekly spending vs your weekly limit. Bars turn red when you exceed the limit.',
-          side: 'top',
-        },
-      },
-    ]).drive();
-  }, 400);
-}
-
-function startMonthlyTour(navigate: (path: string) => void) {
-  navigate('/monthly');
-  setTimeout(() => {
-    makeDriver([
-      {
-        element: '#driver-monthly-score',
-        popover: {
-          title: '🏆 Budget Score',
-          description:
-            'A score out of 100 that rates your financial health for the month — based on how well you stuck to your budget, savings, and weekly limits.',
-          side: 'bottom',
-        },
-      },
-      {
-        element: '#driver-monthly-chart',
-        popover: {
-          title: '📈 Daily Spend Chart',
-          description:
-            'A line chart of your spending day by day across the month. Spot spikes and quiet periods at a glance.',
-          side: 'top',
-        },
-      },
-      {
-        element: '#driver-monthly-breakdown',
-        popover: {
-          title: '📋 Category Breakdown',
-          description:
-            'A ranked list of how much you spent per category this month.',
-          side: 'top',
-        },
-      },
-    ]).drive();
+    ]);
   }, 400);
 }
 
 function startCalendarTour(navigate: (path: string) => void) {
   navigate('/calendar');
   setTimeout(() => {
-    makeDriver([
+    driveExisting([
       {
         element: '#driver-calendar-grid',
         popover: {
-          title: '🗓 Calendar View',
+          title: 'Calendar heatmap',
           description:
-            'Each day shows a dot if you have expenses. The dot color and size indicates how much you spent relative to your daily average.',
+            'Each cell is a day. Color intensity reflects how much you spent. Tap a day to inspect it.',
           side: 'bottom',
         },
       },
       {
-        element: '#driver-calendar-summary',
         popover: {
-          title: '📋 Day Summary',
+          title: 'Day details',
           description:
-            'Click any day to see a breakdown of exactly what you spent on that date.',
-          side: 'top',
+            'Selecting a day shows the expenses logged on that date below the calendar.',
         },
       },
-    ]).drive();
+    ]);
   }, 400);
 }
 
 function startSettingsTour(navigate: (path: string) => void) {
   navigate('/settings');
   setTimeout(() => {
-    makeDriver([
+    driveExisting([
+      {
+        element: '#driver-appearance',
+        popover: {
+          title: 'Appearance',
+          description:
+            'Switch light/dark theme here, or open Help & Guides for interactive tours.',
+          side: 'bottom',
+        },
+      },
+      {
+        element: '#driver-theme-toggle',
+        popover: {
+          title: 'Theme',
+          description: 'Toggle between light and dark mode anytime.',
+          side: 'bottom',
+        },
+      },
+      {
+        element: '#driver-settings-help',
+        popover: {
+          title: 'Help & Guides',
+          description: 'Jump to the Help page for feature walkthroughs and the welcome tour.',
+          side: 'bottom',
+        },
+      },
       {
         element: '#driver-salary-input',
         popover: {
-          title: '💰 Monthly Salary',
+          title: 'Monthly Salary',
           description:
             'Update your monthly income here. All budget calculations automatically recalculate.',
           side: 'bottom',
@@ -367,7 +363,7 @@ function startSettingsTour(navigate: (path: string) => void) {
       {
         element: '#driver-budget-rule',
         popover: {
-          title: '📐 Budget Rule',
+          title: 'Budget Rule',
           description:
             'Customize your Needs/Wants/Savings percentage split. Must total 100%.',
           side: 'bottom',
@@ -376,7 +372,7 @@ function startSettingsTour(navigate: (path: string) => void) {
       {
         element: '#driver-settings-categories',
         popover: {
-          title: '🏷 Categories',
+          title: 'Categories',
           description:
             'Add, rename, or delete expense categories here. Each is tagged as a Need, Want, or Saving.',
           side: 'top',
@@ -385,47 +381,54 @@ function startSettingsTour(navigate: (path: string) => void) {
       {
         element: '#driver-settings-payment-modes',
         popover: {
-          title: '💳 Payment Methods',
+          title: 'Payment Methods',
           description:
             'Manage the payment methods available when logging an expense.',
           side: 'top',
         },
       },
-    ]).drive();
+    ]);
   }, 400);
 }
 
 function startPrivateModeTour(navigate: (path: string) => void) {
   navigate('/');
   setTimeout(() => {
-    makeDriver([
-      {
-        element: '#driver-private-toggle',
+    const toggle =
+      (document.querySelector('#driver-private-toggle') as Element | null) ||
+      (document.querySelector('#driver-private-toggle-mobile') as Element | null);
+
+    const steps: DriveStep[] = [];
+    if (toggle) {
+      steps.push({
+        element: toggle,
         popover: {
-          title: '🔒 Private Mode Toggle',
+          title: 'Private Mode Toggle',
           description:
-            'Tap this to activate Private Mode. All absolute income and budget figures are immediately hidden.',
-          side: 'top',
-        },
-      },
-      {
-        element: '#driver-stats-row',
-        popover: {
-          title: '🙈 What gets hidden',
-          description:
-            'Income-derived figures like your salary, budget limits, and remaining balances are replaced with ••••. Percentages and progress bars remain visible.',
+            'Tap this to activate Private Mode. Money amounts across the app are immediately hidden.',
           side: 'bottom',
         },
-      },
-      {
-        element: '#driver-theme-toggle',
+      });
+    }
+    if (document.querySelector('#driver-stats-row')) {
+      steps.push({
+        element: '#driver-stats-row',
         popover: {
-          title: '✅ Still works normally',
+          title: 'What gets hidden',
           description:
-            'Everything else — adding expenses, navigation, analytics charts — works normally in Private Mode.',
-          side: 'top',
+            'Salary, spent totals, ledger amounts, budgets, charts, and calendar figures are replaced with ••••. Percentages and progress bars remain visible.',
+          side: 'bottom',
         },
-      },
-    ]).drive();
+      });
+    }
+    if (steps.length === 0) {
+      steps.push({
+        popover: {
+          title: 'Private Mode',
+          description: 'Use the eye icon in the header or sidebar to hide money amounts while sharing your screen.',
+        },
+      });
+    }
+    makeDriver(steps).drive();
   }, 400);
 }

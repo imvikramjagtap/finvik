@@ -1,6 +1,4 @@
-import type { Expense, Category, DailySpend, CategoryBreakdown, MonthlyBudgetScore } from '@/types';
-import { calcWeeklySummaries } from './weekly';
-import type { BudgetRule } from '@/types';
+import type { Expense, Category, DailySpend, CategoryBreakdown } from '@/types';
 
 export function calcDailySpend(expenses: Expense[], month: string): DailySpend[] {
   const [year, m] = month.split('-').map(Number);
@@ -44,44 +42,4 @@ export function calcCategoryBreakdown(
       };
     })
     .sort((a, b) => b.amount - a.amount);
-}
-
-export function calcBudgetScore(
-  expenses: Expense[],
-  categories: Category[],
-  salary: number,
-  rule: BudgetRule,
-  weeklyLimit: number,
-  month: string
-): MonthlyBudgetScore {
-  const monthExp = expenses.filter(e => e.date.startsWith(month));
-  const totalSpent = monthExp.reduce((acc, e) => acc + e.amount, 0);
-  const totalBudget = salary;
-
-  // Budget used score: better score if spent less than budget
-  const budgetUsedPct = totalBudget > 0 ? totalSpent / totalBudget : 0;
-  const budgetUsedScore = Math.max(0, Math.min(40, Math.round((1 - budgetUsedPct) * 40)));
-
-  // Savings score: how close to savings goal
-  const catMap = new Map(categories.map(c => [c.id, c]));
-  const savingSpent = monthExp
-    .filter(e => catMap.get(e.categoryId)?.budgetType === 'Saving')
-    .reduce((acc, e) => acc + e.amount, 0);
-  const savingGoal = (salary * rule.savingPercent) / 100;
-  const savingAchieved = savingGoal > 0 ? Math.min(1, savingSpent / savingGoal) : 0;
-  const savingsScore = Math.round(savingAchieved * 40);
-
-  // Weekly adherence
-  const weeklySummaries = calcWeeklySummaries(expenses, month, weeklyLimit);
-  const adherentWeeks = weeklySummaries.filter(w => !w.isOverspent).length;
-  const weeklyAdherenceScore = weeklySummaries.length > 0
-    ? Math.round((adherentWeeks / weeklySummaries.length) * 20)
-    : 20;
-
-  return {
-    budgetUsedScore,
-    savingsScore,
-    weeklyAdherenceScore,
-    total: budgetUsedScore + savingsScore + weeklyAdherenceScore,
-  };
 }

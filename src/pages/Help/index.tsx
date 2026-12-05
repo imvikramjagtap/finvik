@@ -4,7 +4,6 @@ import {
   LayoutDashboard,
   BarChart3,
   CalendarDays,
-  CalendarRange,
   Calendar,
   Settings,
   PlusCircle,
@@ -42,12 +41,12 @@ const featureCards: FeatureCard[] = [
     navigateTo: '/',
   },
   {
-    feature: 'analytics',
+    feature: 'insights',
     icon: BarChart3,
-    title: 'Analytics & Spending Trends',
-    description: 'See how Budget vs Actual cards work, read the 12-month trend chart, and understand the category breakdown.',
+    title: 'Insights',
+    description: 'Month stepper, spending allocation, daily chart, category breakdown, and the 12-month trend.',
     color: 'text-amber-400',
-    navigateTo: '/analytics',
+    navigateTo: '/insights',
   },
   {
     feature: 'weekly',
@@ -56,14 +55,6 @@ const featureCards: FeatureCard[] = [
     description: 'Track weekly spending vs your weekly limit. Understand how over-limit weeks are flagged and tracked.',
     color: 'text-sky-400',
     navigateTo: '/weekly',
-  },
-  {
-    feature: 'monthly',
-    icon: CalendarRange,
-    title: 'Monthly Review',
-    description: 'Learn how your Budget Score is calculated, read the daily chart, and explore the category breakdown list.',
-    color: 'text-emerald-400',
-    navigateTo: '/monthly',
   },
   {
     feature: 'calendar',
@@ -101,7 +92,6 @@ export default function Help() {
 
   return (
     <div className="p-4 md:p-6 lg:p-8 space-y-8 pb-24 md:pb-8">
-      {/* Hero Header */}
       <div className="animate-fade-in">
         <div className="flex items-center gap-3 mb-2">
           <div className="w-10 h-10 rounded-xl bg-violet-500/20 flex items-center justify-center">
@@ -115,7 +105,6 @@ export default function Help() {
         </p>
       </div>
 
-      {/* Welcome Tour Card */}
       <div className="rounded-2xl border border-violet-500/30 bg-gradient-to-r from-violet-500/10 to-cyan-500/10 p-6 animate-fade-in">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -141,7 +130,6 @@ export default function Help() {
         </div>
       </div>
 
-      {/* Feature Tour Grid */}
       <div>
         <h2 className="text-xs font-bold uppercase tracking-wider text-[hsl(215,20%,40%)] mb-4">Feature Tours</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -172,10 +160,9 @@ export default function Help() {
         </div>
       </div>
 
-      {/* Tip card */}
       <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-4 animate-fade-in">
         <p className="text-xs text-[hsl(215,20%,45%)] leading-relaxed">
-          <span className="font-semibold text-emerald-400">💡 Tip:</span> All your data is stored locally in this browser.
+          <span className="font-semibold text-emerald-400">Tip:</span> All your data is stored locally in this browser.
           Clearing browser data will reset everything. Use{' '}
           <span className="font-medium text-app-fg">Settings → Export Data</span> to back up your expenses.
         </p>

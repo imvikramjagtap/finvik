@@ -1,6 +1,6 @@
 import React from 'react';
 import { cn } from '@/lib/utils';
-import { useAppStore } from '@/store/useAppStore';
+import { Amount } from '@/components/Amount';
 
 interface BudgetCardProps {
   type: 'Need' | 'Want' | 'Saving';
@@ -34,16 +34,7 @@ const typeConfig = {
   },
 };
 
-function formatINR(n: number) {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(n);
-}
-
 export function BudgetCard({ type, budget, spent, remaining, percent }: BudgetCardProps) {
-  const { privateMode } = useAppStore();
   const config = typeConfig[type];
   const isOverspent = spent > budget;
 
@@ -60,11 +51,10 @@ export function BudgetCard({ type, budget, spent, remaining, percent }: BudgetCa
       </div>
 
       <div className="mb-4">
-        <p className="text-2xl font-bold text-app-fg">{privateMode ? '••••' : formatINR(budget)}</p>
+        <Amount value={budget} className="text-2xl font-bold text-app-fg" as="p" />
         <p className="text-xs text-[hsl(215,20%,45%)] mt-0.5">monthly budget</p>
       </div>
 
-      {/* Progress bar */}
       <div className="w-full bg-app-muted border border-app-border/10 rounded-full h-2 mb-3 overflow-hidden">
         <div
           className={cn('h-2 rounded-full transition-all duration-700', isOverspent ? 'bg-red-500' : config.barColor)}
@@ -75,13 +65,15 @@ export function BudgetCard({ type, budget, spent, remaining, percent }: BudgetCa
       <div className="flex justify-between text-xs">
         <div>
           <p className="text-[hsl(215,20%,45%)]">Spent</p>
-          <p className={cn('font-semibold mt-0.5', isOverspent ? 'text-red-400' : 'text-app-fg')}>{formatINR(spent)}</p>
+          <Amount value={spent} className={cn('font-semibold mt-0.5', isOverspent ? 'text-red-400' : 'text-app-fg')} as="p" />
         </div>
         <div className="text-right">
           <p className="text-[hsl(215,20%,45%)]">Remaining</p>
-          <p className={cn('font-semibold mt-0.5', isOverspent ? 'text-red-400' : config.textColor)}>
-            {privateMode ? '••••' : formatINR(remaining)}
-          </p>
+          <Amount
+            value={remaining}
+            className={cn('font-semibold mt-0.5', isOverspent ? 'text-red-400' : config.textColor)}
+            as="p"
+          />
         </div>
       </div>
     </div>
