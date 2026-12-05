@@ -1,37 +1,49 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Plus, ArrowLeft, ArrowRight, Loader2, Calendar, FileText, CheckCircle2 } from 'lucide-react';
+import { Plus, ArrowLeft, ArrowRight, Loader2, Calendar, FileText, CheckCircle2, ClipboardPaste } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { cn } from '@/lib/utils';
 import { toLocalDateString, localDateDaysAgo } from '@/lib/date';
 import { useMoney } from '@/hooks/useMoney';
+import {
+  parseTransactionSms,
+  suggestCategory,
+  suggestPaymentMode,
+} from '@/lib/smart-entry';
+import { PasteSmsPanel } from '@/components/smart-entry/PasteSmsPanel';
+import { AutoFilledBadge } from '@/components/smart-entry/AutoFilledBadge';
 
 type Step = 'AMOUNT' | 'DESCRIPTION' | 'CATEGORY' | 'PAYMENT_MODE' | 'DATE_NOTES';
 
 const STEPS: Step[] = ['AMOUNT', 'DESCRIPTION', 'CATEGORY', 'PAYMENT_MODE', 'DATE_NOTES'];
 const DEFAULT_SUGGESTIONS = ['Coffee', 'Groceries', 'Food Delivery', 'Uber/Ride', 'Rent/Bills', 'Shopping', 'Dining Out', 'Medicines'];
 
+type AutoField = 'amount' | 'description' | 'category' | 'paymentMode' | 'date';
+
 export function QuickAddExpense() {
   const { addExpense, categories, paymentModes, expenses, quickAddOpen, closeQuickAdd } = useAppStore();
   const { format } = useMoney();
 
-  // Step states
   const [currentStep, setCurrentStep] = useState<Step>('AMOUNT');
   const [, setDirection] = useState<'next' | 'prev'>('next');
 
-  // Value states
   const [amount, setAmount] = useState<string>('');
   const [description, setDescription] = useState<string>('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
   const [selectedPaymentModeId, setSelectedPaymentModeId] = useState<string>('');
   const [date, setDate] = useState<string>(toLocalDateString());
   const [notes, setNotes] = useState<string>('');
+  const [merchant, setMerchant] = useState<string>('');
+  const [rawSms, setRawSms] = useState<string | undefined>(undefined);
+  const [fromSmartEntry, setFromSmartEntry] = useState(false);
+  const [autoFields, setAutoFields] = useState<Set<AutoField>>(new Set());
 
-  // UI States
+  const [showPaste, setShowPaste] = useState(false);
+  const [pasteError, setPasteError] = useState<string | null>(null);
+
   const [isSaving, setIsSaving] = useState(false);
   const [success, setSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Suggestions for Description
   const recentDescriptions = useMemo(() => {
     const unique = new Set<string>();
     const list: string[] = [];
@@ -56,24 +68,22 @@ export function QuickAddExpense() {
     return list;
   }, [recentDescriptions]);
 
-  // Refs for auto-focusing
   const amountInputRef = useRef<HTMLInputElement>(null);
   const descInputRef = useRef<HTMLInputElement>(null);
   const dateInputRef = useRef<HTMLInputElement>(null);
 
-  // Auto-focus logic based on step
   useEffect(() => {
+    if (showPaste) return;
     if (currentStep === 'AMOUNT') {
       amountInputRef.current?.focus();
     } else if (currentStep === 'DESCRIPTION') {
       descInputRef.current?.focus();
     }
-  }, [currentStep]);
+  }, [currentStep, showPaste]);
 
   const stepIndex = STEPS.indexOf(currentStep);
   const progressPercent = ((stepIndex + 1) / STEPS.length) * 100;
 
-  // Validation
   const validateStep = (step: Step): boolean => {
     setErrorMsg(null);
     if (step === 'AMOUNT') {
@@ -115,6 +125,11 @@ export function QuickAddExpense() {
 
   const handleBack = () => {
     setErrorMsg(null);
+    if (showPaste) {
+      setShowPaste(false);
+      setPasteError(null);
+      return;
+    }
     const prevIdx = stepIndex - 1;
     if (prevIdx >= 0) {
       setDirection('prev');
@@ -130,11 +145,97 @@ export function QuickAddExpense() {
     setSelectedPaymentModeId('');
     setDate(toLocalDateString());
     setNotes('');
+    setMerchant('');
+    setRawSms(undefined);
+    setFromSmartEntry(false);
+    setAutoFields(new Set());
+    setShowPaste(false);
+    setPasteError(null);
+    setErrorMsg(null);
+  };
+
+  const markAuto = (fields: AutoField[]) => {
+    setAutoFields(new Set(fields));
+  };
+
+  const clearAuto = (field: AutoField) => {
+    setAutoFields(prev => {
+      const next = new Set(prev);
+      next.delete(field);
+      return next;
+    });
+  };
+
+  const handlePasteSms = (text: string) => {
+    setPasteError(null);
+    const parsed = parseTransactionSms(text, new Date());
+
+    if (parsed.kind === 'credit') {
+      setPasteError(parsed.message ?? 'Looks like money received; finvik only tracks expenses.');
+      return;
+    }
+
+    if (parsed.kind === 'unknown' || parsed.amount == null) {
+      setPasteError(
+        parsed.message ??
+          'Could not recognise that as an expense SMS. Try a debit, UPI payment, or card purchase alert.'
+      );
+      return;
+    }
+
+    const auto: AutoField[] = ['amount'];
+    setAmount(String(parsed.amount));
+
+    const desc = parsed.merchant?.trim() || '';
+    setDescription(desc);
+    setMerchant(parsed.merchant ?? '');
+    if (desc) auto.push('description');
+
+    if (parsed.date) {
+      setDate(parsed.date);
+      auto.push('date');
+    }
+
+    const cat = suggestCategory(parsed.merchant, categories, expenses);
+    if (cat.categoryId) {
+      setSelectedCategoryId(cat.categoryId);
+      auto.push('category');
+    } else {
+      setSelectedCategoryId('');
+    }
+
+    const pmId = suggestPaymentMode(parsed.paymentMode, paymentModes);
+    if (pmId) {
+      setSelectedPaymentModeId(pmId);
+      auto.push('paymentMode');
+    } else {
+      setSelectedPaymentModeId('');
+    }
+
+    setRawSms(parsed.raw);
+    setFromSmartEntry(true);
+    markAuto(auto);
+    setShowPaste(false);
+    setDirection('next');
+    setCurrentStep('DATE_NOTES');
     setErrorMsg(null);
   };
 
   const handleSave = async () => {
-    if (!validateStep('AMOUNT') || !validateStep('DESCRIPTION') || !validateStep('CATEGORY') || !validateStep('PAYMENT_MODE')) {
+    if (
+      !validateStep('AMOUNT') ||
+      !validateStep('DESCRIPTION') ||
+      !validateStep('CATEGORY') ||
+      !validateStep('PAYMENT_MODE')
+    ) {
+      if (!selectedCategoryId) {
+        setErrorMsg('Please select a category before saving');
+        return;
+      }
+      if (!selectedPaymentModeId) {
+        setErrorMsg('Please select a payment mode before saving');
+        return;
+      }
       return;
     }
 
@@ -147,6 +248,9 @@ export function QuickAddExpense() {
         categoryId: selectedCategoryId,
         paymentModeId: selectedPaymentModeId,
         notes: notes.trim() || undefined,
+        merchant: merchant.trim() || undefined,
+        source: fromSmartEntry ? 'sms' : 'manual',
+        rawSms: fromSmartEntry ? rawSms : undefined,
       });
 
       setSuccess(true);
@@ -162,7 +266,6 @@ export function QuickAddExpense() {
     }
   };
 
-  // Keyboard navigation helpers
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -176,16 +279,16 @@ export function QuickAddExpense() {
 
   const selectedCategoryName = categories.find(c => c.id === selectedCategoryId)?.name;
   const selectedPaymentName = paymentModes.find(p => p.id === selectedPaymentModeId)?.name;
+  const showSmartReview = fromSmartEntry && currentStep === 'DATE_NOTES';
 
   return (
     <div id="driver-add-expense" className="rounded-2xl border border-app-border bg-app-card p-6 shadow-xl relative overflow-hidden transition-all duration-300">
-      {/* Top Header & Progress */}
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
-          {currentStep !== 'AMOUNT' ? (
+          {currentStep !== 'AMOUNT' || showPaste ? (
             <button
               onClick={handleBack}
-              className="p-1.5 rounded-lg bg-app-muted border border-app-border text-app-fg hover:opacity-80 transition-colors"
+              className="min-h-11 min-w-11 p-1.5 rounded-lg bg-app-muted border border-app-border text-app-fg hover:opacity-80 transition-colors inline-flex items-center justify-center"
               title="Go back"
             >
               <ArrowLeft className="w-4 h-4" />
@@ -196,284 +299,401 @@ export function QuickAddExpense() {
             </div>
           )}
           <span className="text-xs font-semibold text-app-fg uppercase tracking-wider">
-            Step {stepIndex + 1} of {STEPS.length}
+            {showPaste
+              ? 'Smart Entry'
+              : showSmartReview
+                ? 'Review SMS draft'
+                : `Step ${stepIndex + 1} of ${STEPS.length}`}
           </span>
         </div>
-        {currentStep !== 'AMOUNT' && (
+        {(currentStep !== 'AMOUNT' || fromSmartEntry) && !showPaste && (
           <button
             onClick={handleReset}
-            className="text-xs text-[hsl(215,20%,45%)] hover:text-red-400 transition-colors"
+            className="min-h-11 px-2 text-xs text-[hsl(215,20%,45%)] hover:text-red-400 transition-colors"
           >
             Reset
           </button>
         )}
       </div>
 
-      {/* Progress Bar */}
-      <div className="w-full bg-app-muted h-1 rounded-full overflow-hidden mb-6">
-        <div
-          className="h-full bg-gradient-to-r from-violet-600 to-cyan-500 transition-all duration-300"
-          style={{ width: `${progressPercent}%` }}
-        />
-      </div>
+      {!showPaste && (
+        <div className="w-full bg-app-muted h-1 rounded-full overflow-hidden mb-6">
+          <div
+            className="h-full bg-gradient-to-r from-violet-600 to-cyan-500 transition-all duration-300"
+            style={{ width: `${progressPercent}%` }}
+          />
+        </div>
+      )}
 
-      {/* Dynamic step view with key-based transition triggers */}
-      <div key={currentStep} className="animate-fade-in space-y-4">
-        {currentStep === 'AMOUNT' && (
-          <div className="space-y-3">
-            <h3 className="text-sm font-medium text-[hsl(215,20%,45%)]">How much did you spend?</h3>
-            <div className="relative flex items-center">
-              <span className="absolute left-3 text-3xl font-extrabold text-app-fg opacity-60">₹</span>
-              <input
-                id="driver-expense-amount"
-                ref={amountInputRef}
-                type="number"
-                value={amount}
-                onChange={e => setAmount(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder="0"
-                className="w-full pl-9 pr-4 py-4 text-4xl font-extrabold bg-transparent text-app-fg border-b border-app-border focus:border-violet-500 focus:outline-none transition-all placeholder:text-[hsl(215,20%,25%)]"
-              />
-            </div>
-            <p className="text-xs text-[hsl(215,20%,40%)]">Press Enter or click Next to continue</p>
-          </div>
-        )}
+      <div key={showPaste ? 'paste' : currentStep} className="animate-fade-in space-y-4">
+        {showPaste ? (
+          <PasteSmsPanel
+            onSubmit={handlePasteSms}
+            onClose={() => {
+              setShowPaste(false);
+              setPasteError(null);
+            }}
+            error={pasteError}
+          />
+        ) : (
+          <>
+            {currentStep === 'AMOUNT' && (
+              <div className="space-y-3">
+                <h3 className="text-sm font-medium text-[hsl(215,20%,45%)]">How much did you spend?</h3>
+                <div className="relative flex items-center">
+                  <span className="absolute left-3 text-3xl font-extrabold text-app-fg opacity-60">₹</span>
+                  <input
+                    id="driver-expense-amount"
+                    ref={amountInputRef}
+                    type="number"
+                    value={amount}
+                    onChange={e => setAmount(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    placeholder="0"
+                    className="w-full pl-9 pr-4 py-4 text-4xl font-extrabold bg-transparent text-app-fg border-b border-app-border focus:border-violet-500 focus:outline-none transition-all placeholder:text-[hsl(215,20%,25%)]"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPasteError(null);
+                    setShowPaste(true);
+                  }}
+                  className="w-full min-h-11 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold bg-app-muted border border-dashed border-app-border text-app-fg hover:border-violet-500/50 transition-all"
+                >
+                  <ClipboardPaste className="w-4 h-4 text-violet-400" />
+                  Paste SMS
+                </button>
+                <p className="text-xs text-[hsl(215,20%,40%)]">Press Enter or click Next to continue</p>
+              </div>
+            )}
 
-        {currentStep === 'DESCRIPTION' && (
-          <div className="space-y-4">
-            <div>
-              <h3 className="text-sm font-medium text-[hsl(215,20%,45%)] mb-1">What was it for?</h3>
-              <input
-                ref={descInputRef}
-                type="text"
-                value={description}
-                onChange={e => setDescription(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder="e.g. Groceries, Coffee, Electric bill"
-                className="w-full py-3 text-xl font-semibold bg-transparent text-app-fg border-b border-app-border focus:border-violet-500 focus:outline-none transition-all placeholder:text-[hsl(215,20%,30%)]"
-              />
-            </div>
-            
-            {/* Suggestions Chips */}
-            <div id="driver-expense-suggestions" className="space-y-2">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[hsl(215,20%,40%)]">Quick Suggestions</p>
-              <div className="flex flex-wrap gap-2">
-                {suggestions.map((item: string) => (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => {
-                      setDescription(item);
-                      // Look up previous transaction with exact match (case insensitive)
-                      const prevTx = expenses.find(e => e.description.trim().toLowerCase() === item.trim().toLowerCase());
-                      if (prevTx) {
-                        setSelectedCategoryId(prevTx.categoryId);
-                        setSelectedPaymentModeId(prevTx.paymentModeId);
+            {currentStep === 'DESCRIPTION' && (
+              <div className="space-y-4">
+                <div>
+                  <h3 className="text-sm font-medium text-[hsl(215,20%,45%)] mb-1">What was it for?</h3>
+                  <input
+                    ref={descInputRef}
+                    type="text"
+                    value={description}
+                    onChange={e => setDescription(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    placeholder="e.g. Groceries, Coffee, Electric bill"
+                    className="w-full py-3 text-xl font-semibold bg-transparent text-app-fg border-b border-app-border focus:border-violet-500 focus:outline-none transition-all placeholder:text-[hsl(215,20%,30%)]"
+                  />
+                </div>
+
+                <div id="driver-expense-suggestions" className="space-y-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[hsl(215,20%,40%)]">Quick Suggestions</p>
+                  <div className="flex flex-wrap gap-2">
+                    {suggestions.map((item: string) => (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => {
+                          setDescription(item);
+                          const prevTx = expenses.find(
+                            e => e.description.trim().toLowerCase() === item.trim().toLowerCase()
+                          );
+                          if (prevTx) {
+                            setSelectedCategoryId(prevTx.categoryId);
+                            setSelectedPaymentModeId(prevTx.paymentModeId);
+                            setTimeout(() => {
+                              setDirection('next');
+                              setCurrentStep('DATE_NOTES');
+                            }, 150);
+                          } else {
+                            setTimeout(() => {
+                              setDirection('next');
+                              setCurrentStep('CATEGORY');
+                            }, 150);
+                          }
+                        }}
+                        className="min-h-11 px-3 py-1.5 rounded-xl text-xs font-medium bg-app-muted border border-app-border text-app-fg hover:border-violet-500/50 hover:bg-app-muted/80 transition-all cursor-pointer"
+                      >
+                        {item}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {amount && <p className="text-xs text-violet-400 font-medium">Spending: {format(Number(amount))}</p>}
+              </div>
+            )}
+
+            {currentStep === 'CATEGORY' && (
+              <div className="space-y-3">
+                <h3 className="text-sm font-medium text-[hsl(215,20%,45%)]">Which category does it fit?</h3>
+
+                <div className="max-h-[200px] overflow-y-auto pr-1 space-y-3">
+                  {(['Need', 'Want', 'Saving'] as const).map(type => {
+                    const typeCats = categories.filter(c => c.budgetType === type);
+                    if (typeCats.length === 0) return null;
+                    return (
+                      <div key={type} className="space-y-1">
+                        <p
+                          className={cn(
+                            'text-[10px] font-bold uppercase tracking-wider',
+                            type === 'Need' ? 'text-sky-400' : type === 'Want' ? 'text-amber-400' : 'text-emerald-400'
+                          )}
+                        >
+                          {type}s
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {typeCats.map(cat => (
+                            <button
+                              key={cat.id}
+                              onClick={() => {
+                                setSelectedCategoryId(cat.id);
+                                setTimeout(() => {
+                                  setDirection('next');
+                                  setCurrentStep('PAYMENT_MODE');
+                                }, 150);
+                              }}
+                              className={cn(
+                                'min-h-11 px-3 py-2 rounded-xl text-xs font-semibold transition-all border',
+                                selectedCategoryId === cat.id
+                                  ? 'bg-violet-600 border-violet-500 text-white shadow-md shadow-violet-500/20'
+                                  : 'bg-app-muted border-app-border text-app-fg hover:border-violet-500/50 hover:bg-app-muted/80'
+                              )}
+                            >
+                              {cat.name}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {currentStep === 'PAYMENT_MODE' && (
+              <div className="space-y-3">
+                <h3 className="text-sm font-medium text-[hsl(215,20%,45%)]">How did you pay?</h3>
+
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {paymentModes.map(pm => (
+                    <button
+                      key={pm.id}
+                      onClick={() => {
+                        setSelectedPaymentModeId(pm.id);
                         setTimeout(() => {
                           setDirection('next');
                           setCurrentStep('DATE_NOTES');
                         }, 150);
-                      } else {
-                        setTimeout(() => {
-                          setDirection('next');
-                          setCurrentStep('CATEGORY');
-                        }, 150);
-                      }
-                    }}
-                    className="px-3 py-1.5 rounded-xl text-xs font-medium bg-app-muted border border-app-border text-app-fg hover:border-violet-500/50 hover:bg-app-muted/80 transition-all cursor-pointer"
-                  >
-                    {item}
-                  </button>
-                ))}
+                      }}
+                      className={cn(
+                        'min-h-11 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border',
+                        selectedPaymentModeId === pm.id
+                          ? 'bg-violet-600 border-violet-500 text-white shadow-md shadow-violet-500/20'
+                          : 'bg-app-muted border-app-border text-app-fg hover:border-violet-500/50 hover:bg-app-muted/80'
+                      )}
+                    >
+                      {pm.name}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
-            {amount && <p className="text-xs text-violet-400 font-medium">Spending: {format(Number(amount))}</p>}
-          </div>
-        )}
+            {currentStep === 'DATE_NOTES' && (
+              <div className="space-y-4">
+                <h3 className="text-sm font-medium text-[hsl(215,20%,45%)]">
+                  {showSmartReview ? 'Review & edit before saving' : 'Final Details'}
+                </h3>
 
-        {currentStep === 'CATEGORY' && (
-          <div className="space-y-3">
-            <h3 className="text-sm font-medium text-[hsl(215,20%,45%)]">Which category does it fit?</h3>
-            
-            <div className="max-h-[200px] overflow-y-auto pr-1 space-y-3">
-              {(['Need', 'Want', 'Saving'] as const).map(type => {
-                const typeCats = categories.filter(c => c.budgetType === type);
-                if (typeCats.length === 0) return null;
-                return (
-                  <div key={type} className="space-y-1">
-                    <p className={cn(
-                      'text-[10px] font-bold uppercase tracking-wider',
-                      type === 'Need' ? 'text-sky-400' : type === 'Want' ? 'text-amber-400' : 'text-emerald-400'
-                    )}>
-                      {type}s
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {typeCats.map(cat => (
-                        <button
-                          key={cat.id}
-                          onClick={() => {
-                            setSelectedCategoryId(cat.id);
-                            // Smooth auto-advancing delay
-                            setTimeout(() => {
-                              setDirection('next');
-                              setCurrentStep('PAYMENT_MODE');
-                            }, 150);
-                          }}
-                          className={cn(
-                            "px-3 py-2 rounded-xl text-xs font-semibold transition-all border",
-                            selectedCategoryId === cat.id
-                              ? "bg-violet-600 border-violet-500 text-white shadow-md shadow-violet-500/20"
-                              : "bg-app-muted border-app-border text-app-fg hover:border-violet-500/50 hover:bg-app-muted/80"
-                          )}
-                        >
-                          {cat.name}
-                        </button>
-                      ))}
+                {showSmartReview && (
+                  <div className="space-y-3 p-3 rounded-xl border border-violet-500/25 bg-violet-500/5">
+                    <div className="space-y-1">
+                      <label className="text-xs text-[hsl(215,20%,45%)] font-medium">
+                        Amount
+                        {autoFields.has('amount') && <AutoFilledBadge />}
+                      </label>
+                      <input
+                        type="number"
+                        value={amount}
+                        onChange={e => {
+                          setAmount(e.target.value);
+                          clearAuto('amount');
+                        }}
+                        className="w-full min-h-11 bg-app-muted border border-app-border rounded-lg px-3 py-2 text-sm text-app-fg focus:outline-none focus:ring-1 focus:ring-violet-500"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs text-[hsl(215,20%,45%)] font-medium">
+                        Description
+                        {autoFields.has('description') && <AutoFilledBadge />}
+                      </label>
+                      <input
+                        type="text"
+                        value={description}
+                        onChange={e => {
+                          setDescription(e.target.value);
+                          clearAuto('description');
+                        }}
+                        className="w-full min-h-11 bg-app-muted border border-app-border rounded-lg px-3 py-2 text-sm text-app-fg focus:outline-none focus:ring-1 focus:ring-violet-500"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs text-[hsl(215,20%,45%)] font-medium">
+                        Category
+                        {autoFields.has('category') && <AutoFilledBadge />}
+                      </label>
+                      <select
+                        value={selectedCategoryId}
+                        onChange={e => {
+                          setSelectedCategoryId(e.target.value);
+                          clearAuto('category');
+                        }}
+                        className="w-full min-h-11 bg-app-muted border border-app-border rounded-lg px-3 py-2 text-sm text-app-fg focus:outline-none focus:ring-1 focus:ring-violet-500"
+                      >
+                        <option value="">Select category…</option>
+                        {categories.map(c => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({c.budgetType})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs text-[hsl(215,20%,45%)] font-medium">
+                        Payment mode
+                        {autoFields.has('paymentMode') && <AutoFilledBadge />}
+                      </label>
+                      <select
+                        value={selectedPaymentModeId}
+                        onChange={e => {
+                          setSelectedPaymentModeId(e.target.value);
+                          clearAuto('paymentMode');
+                        }}
+                        className="w-full min-h-11 bg-app-muted border border-app-border rounded-lg px-3 py-2 text-sm text-app-fg focus:outline-none focus:ring-1 focus:ring-violet-500"
+                      >
+                        <option value="">Select payment mode…</option>
+                        {paymentModes.map(p => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
+                )}
 
-        {currentStep === 'PAYMENT_MODE' && (
-          <div className="space-y-3">
-            <h3 className="text-sm font-medium text-[hsl(215,20%,45%)]">How did you pay?</h3>
-            
-            <div className="flex flex-wrap gap-2 pt-1">
-              {paymentModes.map(pm => (
-                <button
-                  key={pm.id}
-                  onClick={() => {
-                    setSelectedPaymentModeId(pm.id);
-                    // Smooth auto-advancing delay
-                    setTimeout(() => {
-                      setDirection('next');
-                      setCurrentStep('DATE_NOTES');
-                    }, 150);
-                  }}
-                  className={cn(
-                    "px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border",
-                    selectedPaymentModeId === pm.id
-                      ? "bg-violet-600 border-violet-500 text-white shadow-md shadow-violet-500/20"
-                      : "bg-app-muted border-app-border text-app-fg hover:border-violet-500/50 hover:bg-app-muted/80"
+                <div className="space-y-2">
+                  <span className="text-xs text-[hsl(215,20%,45%)] flex items-center gap-1 font-medium">
+                    <Calendar className="w-3.5 h-3.5" /> Date
+                    {autoFields.has('date') && <AutoFilledBadge />}
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { label: 'Today', value: toLocalDateString() },
+                      { label: 'Yesterday', value: localDateDaysAgo(1) },
+                    ].map(dOpt => (
+                      <button
+                        key={dOpt.label}
+                        type="button"
+                        onClick={() => {
+                          setDate(dOpt.value);
+                          clearAuto('date');
+                        }}
+                        className={cn(
+                          'min-h-11 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border',
+                          date === dOpt.value
+                            ? 'bg-violet-600 border-violet-500 text-white'
+                            : 'bg-app-muted border-app-border text-app-fg'
+                        )}
+                      >
+                        {dOpt.label}
+                      </button>
+                    ))}
+
+                    <input
+                      ref={dateInputRef}
+                      type="date"
+                      value={date}
+                      onChange={e => {
+                        setDate(e.target.value);
+                        clearAuto('date');
+                      }}
+                      className="min-h-11 bg-app-muted border border-app-border rounded-lg px-2 py-1.5 text-xs text-app-fg focus:outline-none focus:ring-1 focus:ring-violet-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="text-xs text-[hsl(215,20%,45%)] flex items-center gap-1 font-medium">
+                    <FileText className="w-3.5 h-3.5" /> Notes (optional)
+                  </span>
+                  <input
+                    type="text"
+                    value={notes}
+                    onChange={e => setNotes(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    placeholder="Add details..."
+                    className="w-full min-h-11 bg-app-muted border border-app-border rounded-lg px-3 py-2 text-xs text-app-fg focus:outline-none focus:ring-1 focus:ring-violet-500"
+                  />
+                </div>
+
+                <div className="p-3 bg-app-muted/40 rounded-xl border border-app-border text-xs space-y-1">
+                  <p className="text-[hsl(215,20%,45%)]">
+                    {showSmartReview ? 'SMS draft preview:' : 'Summary Preview:'}
+                  </p>
+                  <p className="text-app-fg font-semibold">
+                    {format(Number(amount) || 0)} spent on &quot;{description || '—'}&quot;
+                  </p>
+                  <p className="text-[hsl(215,20%,50%)]">
+                    Category: <span className="text-app-fg font-medium">{selectedCategoryName || '—'}</span>
+                    {' · '}
+                    Mode: <span className="text-app-fg font-medium">{selectedPaymentName || '—'}</span>
+                  </p>
+                  {showSmartReview && autoFields.size > 0 && (
+                    <p className="text-violet-400/90 pt-1">
+                      Auto-filled: {[...autoFields].join(', ')}. Edit anything before saving.
+                    </p>
                   )}
-                >
-                  {pm.name}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {currentStep === 'DATE_NOTES' && (
-          <div className="space-y-4">
-            <h3 className="text-sm font-medium text-[hsl(215,20%,45%)]">Final Details</h3>
-
-            {/* Quick Date Chips */}
-            <div className="space-y-2">
-              <span className="text-xs text-[hsl(215,20%,45%)] flex items-center gap-1 font-medium">
-                <Calendar className="w-3.5 h-3.5" /> Date
-              </span>
-              <div className="flex gap-2">
-                {[
-                  { label: 'Today', value: toLocalDateString() },
-                  { label: 'Yesterday', value: localDateDaysAgo(1) },
-                ].map(dOpt => (
-                  <button
-                    key={dOpt.label}
-                    type="button"
-                    onClick={() => setDate(dOpt.value)}
-                    className={cn(
-                      "px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border",
-                      date === dOpt.value
-                        ? "bg-violet-600 border-violet-500 text-white"
-                        : "bg-app-muted border-app-border text-app-fg"
-                    )}
-                  >
-                    {dOpt.label}
-                  </button>
-                ))}
-                
-                {/* Manual date field (Simple text/input, no heavy picker) */}
-                <input
-                  ref={dateInputRef}
-                  type="date"
-                  value={date}
-                  onChange={e => setDate(e.target.value)}
-                  className="bg-app-muted border border-app-border rounded-lg px-2 py-1.5 text-xs text-app-fg focus:outline-none focus:ring-1 focus:ring-violet-500"
-                />
+                </div>
               </div>
-            </div>
-
-            {/* Optional Notes */}
-            <div className="space-y-1.5">
-              <span className="text-xs text-[hsl(215,20%,45%)] flex items-center gap-1 font-medium">
-                <FileText className="w-3.5 h-3.5" /> Notes (optional)
-              </span>
-              <input
-                type="text"
-                value={notes}
-                onChange={e => setNotes(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder="Add details..."
-                className="w-full bg-app-muted border border-app-border rounded-lg px-3 py-2 text-xs text-app-fg focus:outline-none focus:ring-1 focus:ring-violet-500"
-              />
-            </div>
-
-            {/* Preview Summary */}
-            <div className="p-3 bg-app-muted/40 rounded-xl border border-app-border text-xs space-y-1">
-              <p className="text-[hsl(215,20%,45%)]">Summary Preview:</p>
-              <p className="text-app-fg font-semibold">
-                {format(Number(amount))} spent on "{description}"
-              </p>
-              <p className="text-[hsl(215,20%,50%)]">
-                Category: <span className="text-app-fg font-medium">{selectedCategoryName}</span> · Mode: <span className="text-app-fg font-medium">{selectedPaymentName}</span>
-              </p>
-            </div>
-          </div>
+            )}
+          </>
         )}
       </div>
 
-      {/* Error Message */}
-      {errorMsg && (
-        <p className="text-red-400 text-xs mt-3 animate-pulse">{errorMsg}</p>
+      {errorMsg && <p className="text-red-400 text-xs mt-3 animate-pulse">{errorMsg}</p>}
+
+      {!showPaste && (
+        <div className="flex gap-3 mt-6 pt-2 border-t border-app-border/40">
+          {currentStep !== 'DATE_NOTES' ? (
+            <button
+              onClick={handleNext}
+              className="w-full min-h-11 flex items-center justify-center gap-2 py-3 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-600 hover:from-violet-500 hover:to-cyan-500 text-white font-semibold text-sm transition-all hover:shadow-lg hover:shadow-violet-500/25"
+            >
+              Continue <ArrowRight className="w-4 h-4" />
+            </button>
+          ) : (
+            <button
+              onClick={handleSave}
+              disabled={isSaving || success}
+              className={cn(
+                'w-full min-h-11 flex items-center justify-center gap-2 py-3 rounded-xl font-semibold text-sm transition-all duration-200',
+                success
+                  ? 'bg-emerald-500 text-white'
+                  : 'bg-gradient-to-r from-violet-600 to-cyan-600 hover:from-violet-500 hover:to-cyan-500 text-white hover:shadow-lg hover:shadow-violet-500/25'
+              )}
+            >
+              {isSaving ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : success ? (
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4" /> Saved Successfully!
+                </span>
+              ) : (
+                'Save Expense'
+              )}
+            </button>
+          )}
+        </div>
       )}
-
-      {/* Bottom Navigation Buttons */}
-      <div className="flex gap-3 mt-6 pt-2 border-t border-app-border/40">
-        {currentStep !== 'DATE_NOTES' ? (
-          <button
-            onClick={handleNext}
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-600 hover:from-violet-500 hover:to-cyan-500 text-white font-semibold text-sm transition-all hover:shadow-lg hover:shadow-violet-500/25"
-          >
-            Continue <ArrowRight className="w-4 h-4" />
-          </button>
-        ) : (
-          <button
-            onClick={handleSave}
-            disabled={isSaving || success}
-            className={cn(
-              "w-full flex items-center justify-center gap-2 py-3 rounded-xl font-semibold text-sm transition-all duration-200",
-              success
-                ? "bg-emerald-500 text-white"
-                : "bg-gradient-to-r from-violet-600 to-cyan-600 hover:from-violet-500 hover:to-cyan-500 text-white hover:shadow-lg hover:shadow-violet-500/25"
-            )}
-          >
-            {isSaving ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : success ? (
-              <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4" /> Saved Successfully!
-              </span>
-            ) : (
-              'Save Expense'
-            )}
-          </button>
-        )}
-      </div>
     </div>
   );
 }
