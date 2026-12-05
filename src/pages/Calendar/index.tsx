@@ -3,7 +3,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { calcCalendarHeatmap } from '@/lib/calculations/calendar';
 import { cn } from '@/lib/utils';
 import { useMoney } from '@/hooks/useMoney';
-import { toLocalDateString } from '@/lib/date';
+import { toLocalDateString, parseLocalDate } from '@/lib/date';
 import { ChevronLeft, ChevronRight, CalendarDays } from 'lucide-react';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -122,7 +122,7 @@ export default function Calendar() {
   weeks.forEach((week, col) => {
     const firstValidDay = week.find(d => d.level >= 0);
     if (firstValidDay) {
-      const m = new Date(firstValidDay.date).getMonth();
+      const m = parseLocalDate(firstValidDay.date).getMonth();
       if (m !== lastMonth) {
         monthPositions.push({ month: MONTHS[m], col });
         lastMonth = m;
@@ -386,7 +386,14 @@ export default function Calendar() {
             <div className="min-w-0">
               <h3 className="font-bold text-app-fg text-sm truncate">Activity Details</h3>
               <p className="text-xs text-[hsl(215,20%,50%)] truncate">
-                {selectedDate ? new Date(selectedDate).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : 'No date selected'}
+                {selectedDate
+                  ? parseLocalDate(selectedDate).toLocaleDateString('en-US', {
+                      weekday: 'long',
+                      year: 'numeric',
+                      month: 'long',
+                      day: 'numeric',
+                    })
+                  : 'No date selected'}
               </p>
             </div>
           </div>

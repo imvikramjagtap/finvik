@@ -32,7 +32,7 @@ function SectionHeader({ icon: Icon, title, description }: { icon: React.Element
         <Icon className="w-4 h-4 text-violet-400" />
       </div>
       <div>
-        <h2 className="font-semibold text-white text-base">{title}</h2>
+        <h2 className="font-semibold text-app-fg text-base">{title}</h2>
         <p className="text-xs text-[hsl(215,20%,45%)]">{description}</p>
       </div>
     </div>
@@ -144,11 +144,12 @@ export default function Settings() {
     setDeleteTarget(null);
   }
 
-  // Export/Import
   function handleExportJSON() {
+    if (privateMode) return;
     downloadFile(storageService.exportJSON(), 'myfintech-export.json', 'application/json');
   }
   function handleExportCSV() {
+    if (privateMode) return;
     downloadFile(storageService.exportCSV(), 'myfintech-expenses.csv', 'text/csv');
   }
   function handleImport(e: React.ChangeEvent<HTMLInputElement>) {
@@ -198,7 +199,7 @@ export default function Settings() {
               </>
             )}
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div id="driver-budget-rule" className="grid grid-cols-3 gap-3">
             {([['needPercent', 'Needs %', '#38bdf8'], ['wantPercent', 'Wants %', '#fbbf24'], ['savingPercent', 'Savings %', '#4ade80']] as const).map(([field, label, color]) => (
               <div key={field}>
                 <label className="text-xs mb-1.5 block font-medium" style={{ color }}>{label}</label>
@@ -342,18 +343,28 @@ export default function Settings() {
         </div>
       </div>
 
-      {/* Export / Import */}
       <div className={cardCls}>
         <SectionHeader icon={Download} title="Data Management" description="Export or import your financial data" />
         <div className="space-y-3">
+          {privateMode && (
+            <p className="text-xs text-amber-500 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
+              Turn off Private Mode to export. Exports include full amounts and salary — they are never masked or rewritten.
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-3">
-            <button onClick={handleExportJSON}
-              className="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-app-border text-sm text-[hsl(215,20%,65%)] hover:bg-app-muted hover:text-app-fg transition-all">
+            <button
+              onClick={handleExportJSON}
+              disabled={privateMode}
+              className="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-app-border text-sm text-[hsl(215,20%,65%)] hover:bg-app-muted hover:text-app-fg transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+            >
               <Download className="w-4 h-4" />
               Export JSON
             </button>
-            <button onClick={handleExportCSV}
-              className="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-app-border text-sm text-[hsl(215,20%,65%)] hover:bg-app-muted hover:text-app-fg transition-all">
+            <button
+              onClick={handleExportCSV}
+              disabled={privateMode}
+              className="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-app-border text-sm text-[hsl(215,20%,65%)] hover:bg-app-muted hover:text-app-fg transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+            >
               <Download className="w-4 h-4" />
               Export CSV
             </button>

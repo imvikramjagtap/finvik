@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { toLocalDateString, addLocalDays, localDateDaysAgo } from './date';
+import { toLocalDateString, addLocalDays, localDateDaysAgo, parseLocalDate } from './date';
 
 describe('toLocalDateString', () => {
   afterEach(() => {
@@ -13,7 +13,6 @@ describe('toLocalDateString', () => {
   });
 
   it('keeps the local calendar day at midnight (IST 00:00–05:30 case)', () => {
-    // 2024-01-15 00:00 IST == 2024-01-14 18:30 UTC — toISOString day is wrong for India.
     const utcInstant = new Date('2024-01-14T18:30:00.000Z');
     expect(utcInstant.toISOString().slice(0, 10)).toBe('2024-01-14');
 
@@ -28,6 +27,21 @@ describe('toLocalDateString', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2025, 2, 5, 1, 0, 0));
     expect(toLocalDateString()).toBe('2025-03-05');
+  });
+});
+
+describe('parseLocalDate', () => {
+  it('parses YYYY-MM-DD as a local calendar date', () => {
+    const d = parseLocalDate('2024-01-15');
+    expect(d.getFullYear()).toBe(2024);
+    expect(d.getMonth()).toBe(0);
+    expect(d.getDate()).toBe(15);
+  });
+
+  it('does not shift the day the way Date.parse / new Date(ymd) can', () => {
+    const parsed = parseLocalDate('2024-06-01');
+    expect(toLocalDateString(parsed)).toBe('2024-06-01');
+    expect(parsed.getHours()).toBe(0);
   });
 });
 

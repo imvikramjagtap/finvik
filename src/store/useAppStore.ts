@@ -3,7 +3,6 @@ import { v4 as uuidv4 } from 'uuid';
 import type { Expense, Category, PaymentMode, AppSettings } from '@/types';
 import { storageService } from '@/lib/storage';
 
-// install uuid
 interface AppStore {
   expenses: Expense[];
   categories: Category[];
@@ -179,10 +178,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   resetData: () => {
     storageService.clearAll();
-    get().loadAll();
-    // Also reset tour state and onboarding flag
     localStorage.removeItem('myfintech_tour_seen');
     localStorage.removeItem('myfintech_onboarded');
+    localStorage.removeItem('myfintech_private_mode');
     window.location.reload();
   },
 }));

@@ -32,6 +32,15 @@ function existingSteps(steps: DriveStep[]): DriveStep[] {
   });
 }
 
+function driveExisting(steps: DriveStep[], fallback?: DriveStep) {
+  const filtered = existingSteps(steps);
+  makeDriver(
+    filtered.length
+      ? filtered
+      : [fallback ?? { popover: { title: 'Tour', description: 'Nothing to highlight on this screen right now.' } }]
+  ).drive();
+}
+
 export function startWelcomeTour() {
   localStorage.setItem(TOUR_SEEN_KEY, 'true');
 
@@ -160,11 +169,11 @@ export function startFeatureTour(feature: TourFeature, navigate: (path: string) 
 function startAddExpenseTour(navigate: (path: string) => void) {
   navigate('/');
   setTimeout(() => {
-    makeDriver([
+    driveExisting([
       {
         element: '#driver-add-expense',
         popover: {
-          title: '➕ Adding an Expense',
+          title: 'Adding an Expense',
           description:
             'Click here to start adding. The triage wizard walks you through one question at a time.',
           side: 'right',
@@ -174,7 +183,7 @@ function startAddExpenseTour(navigate: (path: string) => void) {
       {
         element: '#driver-expense-amount',
         popover: {
-          title: '1️⃣ Enter the Amount',
+          title: 'Enter the Amount',
           description:
             'Type the amount you spent. Press Enter or tap Continue to move to the next step.',
           side: 'bottom',
@@ -183,7 +192,7 @@ function startAddExpenseTour(navigate: (path: string) => void) {
       {
         element: '#driver-expense-suggestions',
         popover: {
-          title: '2️⃣ What was it for?',
+          title: 'What was it for?',
           description:
             'Type a description or tap one of the suggestion chips. Chips from recent expenses auto-fill the Category and Payment Mode too!',
           side: 'bottom',
@@ -192,24 +201,24 @@ function startAddExpenseTour(navigate: (path: string) => void) {
       {
         element: '#driver-add-expense',
         popover: {
-          title: '✅ Category → Payment → Save',
+          title: 'Category → Payment → Save',
           description:
             'After the description, pick a category and payment method. Each tap advances automatically. The whole flow takes under 10 seconds.',
           side: 'right',
         },
       },
-    ]).drive();
+    ]);
   }, 400);
 }
 
 function startDashboardTour(navigate: (path: string) => void) {
   navigate('/');
   setTimeout(() => {
-    makeDriver([
+    driveExisting([
       {
         element: '#driver-stats-row',
         popover: {
-          title: '📊 Stats Row',
+          title: 'Stats Row',
           description:
             'Your monthly summary — total spent, remaining balance, transaction count, and your savings goal progress.',
           side: 'bottom',
@@ -218,7 +227,7 @@ function startDashboardTour(navigate: (path: string) => void) {
       {
         element: '#driver-budget-cards',
         popover: {
-          title: '💳 Budget Cards',
+          title: 'Budget Cards',
           description:
             'One card per budget type. The progress bar fills as you spend. It turns red if you go over budget for that category.',
           side: 'top',
@@ -227,20 +236,20 @@ function startDashboardTour(navigate: (path: string) => void) {
       {
         element: '#driver-recent-transactions',
         popover: {
-          title: '🧾 Recent Transactions',
+          title: 'Recent Transactions',
           description:
             'Your latest expenses are listed here. Tap any transaction to delete or see its details.',
           side: 'top',
         },
       },
-    ]).drive();
+    ]);
   }, 400);
 }
 
 function startInsightsTour(navigate: (path: string) => void) {
   navigate('/insights');
   setTimeout(() => {
-    makeDriver([
+    driveExisting([
       {
         element: '#driver-insights-allocation',
         popover: {
@@ -277,33 +286,32 @@ function startInsightsTour(navigate: (path: string) => void) {
           side: 'top',
         },
       },
-    ]).drive();
+    ]);
   }, 400);
 }
 
 function startWeeklyTour(navigate: (path: string) => void) {
   navigate('/weekly');
   setTimeout(() => {
-    makeDriver([
+    driveExisting([
       {
         element: '#driver-weekly-summary',
         popover: {
-          title: '📅 Weekly Tracking',
+          title: 'Weekly Tracking',
           description:
             'Each row represents one week of the current month. See how much you spent vs your weekly spending limit.',
           side: 'bottom',
         },
       },
-    ]).drive();
+    ]);
   }, 400);
 }
 
 function startCalendarTour(navigate: (path: string) => void) {
   navigate('/calendar');
   setTimeout(() => {
-    const steps: DriveStep[] = [];
-    if (document.querySelector('#driver-calendar-grid')) {
-      steps.push({
+    driveExisting([
+      {
         element: '#driver-calendar-grid',
         popover: {
           title: 'Calendar heatmap',
@@ -311,27 +319,26 @@ function startCalendarTour(navigate: (path: string) => void) {
             'Each cell is a day. Color intensity reflects how much you spent. Tap a day to inspect it.',
           side: 'bottom',
         },
-      });
-    }
-    steps.push({
-      popover: {
-        title: 'Day details',
-        description:
-          'Selecting a day shows the expenses logged on that date below the calendar.',
       },
-    });
-    makeDriver(steps).drive();
+      {
+        popover: {
+          title: 'Day details',
+          description:
+            'Selecting a day shows the expenses logged on that date below the calendar.',
+        },
+      },
+    ]);
   }, 400);
 }
 
 function startSettingsTour(navigate: (path: string) => void) {
   navigate('/settings');
   setTimeout(() => {
-    makeDriver([
+    driveExisting([
       {
         element: '#driver-salary-input',
         popover: {
-          title: '💰 Monthly Salary',
+          title: 'Monthly Salary',
           description:
             'Update your monthly income here. All budget calculations automatically recalculate.',
           side: 'bottom',
@@ -340,7 +347,7 @@ function startSettingsTour(navigate: (path: string) => void) {
       {
         element: '#driver-budget-rule',
         popover: {
-          title: '📐 Budget Rule',
+          title: 'Budget Rule',
           description:
             'Customize your Needs/Wants/Savings percentage split. Must total 100%.',
           side: 'bottom',
@@ -349,7 +356,7 @@ function startSettingsTour(navigate: (path: string) => void) {
       {
         element: '#driver-settings-categories',
         popover: {
-          title: '🏷 Categories',
+          title: 'Categories',
           description:
             'Add, rename, or delete expense categories here. Each is tagged as a Need, Want, or Saving.',
           side: 'top',
@@ -358,13 +365,13 @@ function startSettingsTour(navigate: (path: string) => void) {
       {
         element: '#driver-settings-payment-modes',
         popover: {
-          title: '💳 Payment Methods',
+          title: 'Payment Methods',
           description:
             'Manage the payment methods available when logging an expense.',
           side: 'top',
         },
       },
-    ]).drive();
+    ]);
   }, 400);
 }
 

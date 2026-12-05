@@ -14,9 +14,10 @@ import {
   ChevronRight,
   Info
 } from 'lucide-react';
-import { cn, formatCurrency } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import type { AppSettings } from '@/types';
 import { FinvikLogo } from '@/components/FinvikLogo';
+import { useMoney } from '@/hooks/useMoney';
 
 type Step = 'WELCOME' | 'SALARY' | 'BUDGET_RULE' | 'WEEKLY_LIMIT' | 'ALL_SET';
 
@@ -24,6 +25,7 @@ const STEPS: Step[] = ['WELCOME', 'SALARY', 'BUDGET_RULE', 'WEEKLY_LIMIT', 'ALL_
 
 export default function OnboardingFlow() {
   const { saveSettings, completeOnboarding } = useAppStore();
+  const { format } = useMoney();
 
   const [currentStep, setCurrentStep] = useState<Step>('WELCOME');
   const [salary, setSalary] = useState<number>(DEFAULT_SETTINGS.salary.monthlySalary);
@@ -296,7 +298,7 @@ export default function OnboardingFlow() {
               <div className="bg-app-card border border-app-border p-5 rounded-2xl text-left text-xs space-y-2.5 max-w-sm mx-auto">
                 <div className="flex justify-between">
                   <span className="text-[hsl(215,20%,45%)]">Monthly income:</span>
-                  <span className="text-app-fg font-semibold">{formatCurrency(salary)}</span>
+                  <span className="text-app-fg font-semibold">{format(salary)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[hsl(215,20%,45%)]">Budget distribution:</span>
@@ -312,7 +314,7 @@ export default function OnboardingFlow() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[hsl(215,20%,45%)]">Weekly limit:</span>
-                  <span className="text-app-fg font-semibold">{formatCurrency(weeklyLimit)}</span>
+                  <span className="text-app-fg font-semibold">{format(weeklyLimit)}</span>
                 </div>
               </div>
             </div>
