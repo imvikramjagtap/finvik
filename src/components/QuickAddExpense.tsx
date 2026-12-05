@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Plus, ArrowLeft, ArrowRight, Loader2, Calendar, FileText, CheckCircle2 } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { cn, formatCurrency } from '@/lib/utils';
+import { toLocalDateString, localDateDaysAgo } from '@/lib/date';
 
 type Step = 'AMOUNT' | 'DESCRIPTION' | 'CATEGORY' | 'PAYMENT_MODE' | 'DATE_NOTES';
 
@@ -19,7 +20,7 @@ export function QuickAddExpense() {
   const [description, setDescription] = useState<string>('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
   const [selectedPaymentModeId, setSelectedPaymentModeId] = useState<string>('');
-  const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState<string>(toLocalDateString());
   const [notes, setNotes] = useState<string>('');
 
   // UI States
@@ -126,7 +127,7 @@ export function QuickAddExpense() {
     setDescription('');
     setSelectedCategoryId('');
     setSelectedPaymentModeId('');
-    setDate(new Date().toISOString().split('T')[0]);
+    setDate(toLocalDateString());
     setNotes('');
     setErrorMsg(null);
   };
@@ -376,8 +377,8 @@ export function QuickAddExpense() {
               </span>
               <div className="flex gap-2">
                 {[
-                  { label: 'Today', value: new Date().toISOString().split('T')[0] },
-                  { label: 'Yesterday', value: new Date(Date.now() - 86400000).toISOString().split('T')[0] },
+                  { label: 'Today', value: toLocalDateString() },
+                  { label: 'Yesterday', value: localDateDaysAgo(1) },
                 ].map(dOpt => (
                   <button
                     key={dOpt.label}

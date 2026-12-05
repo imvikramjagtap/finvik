@@ -1,4 +1,5 @@
 import type { Expense, WeekSummary } from '@/types';
+import { toLocalDateString } from '@/lib/date';
 
 function getWeekNumber(date: Date): number {
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
@@ -16,7 +17,6 @@ function getWeeksInMonth(year: number, month: number): { start: Date; end: Date 
   let current = new Date(firstDay);
   while (current <= lastDay) {
     const weekStart = new Date(current);
-    // end of week (Saturday or end of month)
     const daysUntilEndOfWeek = 6 - current.getDay();
     const weekEnd = new Date(current);
     weekEnd.setDate(weekEnd.getDate() + daysUntilEndOfWeek);
@@ -29,7 +29,7 @@ function getWeeksInMonth(year: number, month: number): { start: Date; end: Date 
 }
 
 function toDateStr(d: Date): string {
-  return d.toISOString().slice(0, 10);
+  return toLocalDateString(d);
 }
 
 function dateLabel(start: Date, end: Date): string {

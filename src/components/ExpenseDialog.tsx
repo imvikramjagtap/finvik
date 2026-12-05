@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { X, Loader2 } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { cn } from '@/lib/utils';
+import { toLocalDateString } from '@/lib/date';
 import type { Expense } from '@/types';
 
 const schema = z.object({
@@ -30,7 +31,7 @@ export function ExpenseDialog({ expense, onClose }: Props) {
     resolver: zodResolver(schema),
     defaultValues: expense
       ? { ...expense, amount: String(expense.amount) }
-      : { date: new Date().toISOString().split('T')[0] },
+      : { date: toLocalDateString() },
   });
 
   const onSubmit = async (data: FormData) => {

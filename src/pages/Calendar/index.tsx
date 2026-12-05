@@ -2,6 +2,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import { useAppStore } from '@/store/useAppStore';
 import { calcCalendarHeatmap } from '@/lib/calculations/calendar';
 import { formatCurrency, cn } from '@/lib/utils';
+import { toLocalDateString } from '@/lib/date';
 import { ChevronLeft, ChevronRight, CalendarDays } from 'lucide-react';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -36,9 +37,7 @@ export default function Calendar() {
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth());
-  const [selectedDate, setSelectedDate] = useState<string | null>(() => {
-    return new Date().toISOString().slice(0, 10);
-  });
+  const [selectedDate, setSelectedDate] = useState<string | null>(() => toLocalDateString());
 
   // Initialize width immediately to prevent initial layout rendering of desktop viewport size
   const [isMobile, setIsMobile] = useState(() => {
@@ -102,7 +101,7 @@ export default function Calendar() {
     if (current.getFullYear() === year + 1) break;
     const week: { date: string; level: number; amount: number }[] = [];
     for (let d = 0; d < 7; d++) {
-      const dateStr = current.toISOString().slice(0, 10);
+      const dateStr = toLocalDateString(current);
       const dayData = dayMap.get(dateStr);
       week.push({
         date: dateStr,
@@ -327,7 +326,7 @@ export default function Calendar() {
               {/* Days in Month */}
               {monthDays.map(day => {
                 const isSelected = selectedDate === day.date;
-                const isToday = new Date().toISOString().slice(0, 10) === day.date;
+                const isToday = toLocalDateString() === day.date;
                 return (
                   <button
                     key={day.date}

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Sidebar, MobileNav } from '@/components/Navigation';
 import { useAppStore } from '@/store/useAppStore';
 import OnboardingFlow from '@/components/OnboardingFlow';
@@ -37,6 +37,7 @@ export default function App() {
             <Route path="/calendar" element={<Calendar />} />
             <Route path="/help" element={<Help />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
         <MobileNav />

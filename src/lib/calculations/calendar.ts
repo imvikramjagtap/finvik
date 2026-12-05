@@ -1,4 +1,5 @@
 import type { Expense } from '@/types';
+import { toLocalDateString } from '@/lib/date';
 
 export interface CalendarDay {
   date: string;
@@ -15,7 +16,6 @@ export function calcCalendarHeatmap(expenses: Expense[], year: number): Calendar
 
   const amounts = Array.from(byDay.values());
   if (amounts.length === 0) {
-    // Return all days with amount=0, level=0
     return generateAllDays(year).map(date => ({ date, amount: 0, level: 0 }));
   }
 
@@ -40,11 +40,10 @@ export function calcCalendarHeatmap(expenses: Expense[], year: number): Calendar
 
 function generateAllDays(year: number): string[] {
   const days: string[] = [];
-  const start = new Date(year, 0, 1);
+  const current = new Date(year, 0, 1);
   const end = new Date(year, 11, 31);
-  const current = new Date(start);
   while (current <= end) {
-    days.push(current.toISOString().slice(0, 10));
+    days.push(toLocalDateString(current));
     current.setDate(current.getDate() + 1);
   }
   return days;
