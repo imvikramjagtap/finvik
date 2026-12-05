@@ -86,15 +86,6 @@ export function startWelcomeTour() {
       },
     },
     {
-      element: '#driver-theme-toggle',
-      popover: {
-        title: 'Light & Dark Mode',
-        description: 'Switch between light and dark mode here anytime.',
-        side: 'top',
-        align: 'start',
-      },
-    },
-    {
       element: '#driver-private-toggle',
       popover: {
         title: 'Private Mode',
@@ -109,7 +100,7 @@ export function startWelcomeTour() {
       popover: {
         title: 'Settings',
         description:
-          'Update your monthly salary, tweak the budget split, or manage categories and payment methods anytime.',
+          'Update salary and budget, switch theme, open Help & Guides, and manage categories anytime.',
         side: 'right',
         align: 'start',
       },
@@ -335,6 +326,31 @@ function startSettingsTour(navigate: (path: string) => void) {
   navigate('/settings');
   setTimeout(() => {
     driveExisting([
+      {
+        element: '#driver-appearance',
+        popover: {
+          title: 'Appearance',
+          description:
+            'Switch light/dark theme here, or open Help & Guides for interactive tours.',
+          side: 'bottom',
+        },
+      },
+      {
+        element: '#driver-theme-toggle',
+        popover: {
+          title: 'Theme',
+          description: 'Toggle between light and dark mode anytime.',
+          side: 'bottom',
+        },
+      },
+      {
+        element: '#driver-settings-help',
+        popover: {
+          title: 'Help & Guides',
+          description: 'Jump to the Help page for feature walkthroughs and the welcome tour.',
+          side: 'bottom',
+        },
+      },
       {
         element: '#driver-salary-input',
         popover: {

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -8,7 +9,7 @@ import { useMoney } from '@/hooks/useMoney';
 import { storageService } from '@/lib/storage';
 import {
   Plus, Trash2, Edit2, Check, X, Download, Upload,
-  DollarSign, CreditCard, Tag, AlertTriangle
+  DollarSign, CreditCard, Tag, AlertTriangle, Sun, Moon, HelpCircle, ChevronRight, Palette
 } from 'lucide-react';
 import type { Category, PaymentMode } from '@/types';
 
@@ -50,6 +51,7 @@ export default function Settings() {
     paymentModes, addPaymentMode, updatePaymentMode, deletePaymentMode,
     importData, resetData,
     privateMode,
+    theme, toggleTheme,
   } = useAppStore();
   const { format } = useMoney();
 
@@ -181,7 +183,38 @@ export default function Settings() {
         <p className="text-[hsl(215,20%,45%)] text-sm mt-0.5">Configure your financial setup</p>
       </div>
 
-      {/* Salary & Budget Rule */}
+      <div id="driver-appearance" className={cardCls}>
+        <SectionHeader icon={Palette} title="Appearance" description="Theme and guides" />
+        <div className="space-y-3">
+          <button
+            id="driver-theme-toggle"
+            type="button"
+            onClick={toggleTheme}
+            className="flex items-center justify-between w-full min-h-11 px-3 py-2.5 rounded-xl bg-app-muted border border-app-border text-sm font-medium text-app-fg hover:opacity-90 transition-colors cursor-pointer"
+          >
+            <span className="flex items-center gap-3">
+              {theme === 'dark' ? <Moon className="w-4 h-4 text-violet-400" /> : <Sun className="w-4 h-4 text-amber-500" />}
+              <span>{theme === 'dark' ? 'Dark mode' : 'Light mode'}</span>
+            </span>
+            <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-app-card border border-app-border text-[hsl(215,20%,45%)]">
+              Theme
+            </span>
+          </button>
+
+          <Link
+            id="driver-settings-help"
+            to="/help"
+            className="flex items-center justify-between w-full min-h-11 px-3 py-2.5 rounded-xl bg-app-muted border border-app-border text-sm font-medium text-app-fg hover:opacity-90 transition-colors"
+          >
+            <span className="flex items-center gap-3">
+              <HelpCircle className="w-4 h-4 text-violet-400" />
+              <span>Help & Guides</span>
+            </span>
+            <ChevronRight className="w-4 h-4 text-[hsl(215,20%,45%)]" />
+          </Link>
+        </div>
+      </div>
+
       <div id="driver-salary-input" className={cardCls}>
         <SectionHeader icon={DollarSign} title="Salary & Budget Rule" description="50/30/20 rule configuration" />
         <form onSubmit={handleSubmit(onSaveSettings)} className="space-y-4">

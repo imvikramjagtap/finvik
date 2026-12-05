@@ -6,11 +6,8 @@ import {
   CalendarDays,
   Calendar,
   Settings,
-  Sun,
-  Moon,
   Eye,
   EyeOff,
-  HelpCircle,
   Download,
   Plus,
 } from 'lucide-react';
@@ -25,7 +22,6 @@ const desktopNavItems = [
   { path: '/insights', label: 'Insights', icon: BarChart3 },
   { path: '/weekly', label: 'Weekly', icon: CalendarDays },
   { path: '/calendar', label: 'Calendar', icon: Calendar },
-  { path: '/help', label: 'Help & Guides', icon: HelpCircle },
   { path: '/settings', label: 'Settings', icon: Settings },
 ];
 
@@ -37,7 +33,7 @@ const mobileNavItems = [
 ];
 
 export function Sidebar() {
-  const { theme, toggleTheme, privateMode, togglePrivateMode } = useAppStore();
+  const { privateMode, togglePrivateMode } = useAppStore();
   const { shouldShowInstallButton, platform, triggerInstall } = usePWAInstall();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
@@ -80,20 +76,6 @@ export function Sidebar() {
 
       <div className="px-4 py-3 border-t border-app-border space-y-2">
         <button
-          id="driver-theme-toggle"
-          onClick={toggleTheme}
-          className="flex items-center justify-between w-full px-3 py-2 rounded-lg text-sm font-medium text-app-fg hover:bg-app-muted transition-colors cursor-pointer"
-        >
-          <span className="flex items-center gap-3">
-            {theme === 'dark' ? <Moon className="w-4 h-4 text-violet-400" /> : <Sun className="w-4 h-4 text-amber-500" />}
-            <span>{theme === 'dark' ? 'Dark Mode' : 'Light Mode'}</span>
-          </span>
-          <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-app-muted border border-app-border text-[hsl(215,20%,45%)]">
-            Theme
-          </span>
-        </button>
-
-        <button
           id="driver-private-toggle"
           onClick={togglePrivateMode}
           className="flex items-center justify-between w-full px-3 py-2 rounded-lg text-sm font-medium text-app-fg hover:bg-app-muted transition-colors cursor-pointer"
@@ -133,7 +115,7 @@ export function Sidebar() {
 }
 
 export function MobileNav() {
-  const { theme, toggleTheme, privateMode, togglePrivateMode, openQuickAdd } = useAppStore();
+  const { privateMode, togglePrivateMode, openQuickAdd } = useAppStore();
   const { shouldShowInstallButton, platform, triggerInstall } = usePWAInstall();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
@@ -161,13 +143,6 @@ export function MobileNav() {
             </button>
           )}
           <NavLink
-            to="/help"
-            className="min-h-11 min-w-11 rounded-lg bg-app-muted border border-app-border flex items-center justify-center text-app-fg hover:opacity-85 transition-colors"
-            aria-label="Help and guides"
-          >
-            <HelpCircle className="w-4 h-4 text-violet-400" />
-          </NavLink>
-          <NavLink
             to="/settings"
             className="min-h-11 min-w-11 rounded-lg bg-app-muted border border-app-border flex items-center justify-center text-app-fg hover:opacity-85 transition-colors"
             aria-label="Settings"
@@ -181,13 +156,6 @@ export function MobileNav() {
             aria-label="Toggle private mode"
           >
             {privateMode ? <EyeOff className="w-4 h-4 text-rose-500" /> : <Eye className="w-4 h-4 text-emerald-500" />}
-          </button>
-          <button
-            onClick={toggleTheme}
-            className="min-h-11 min-w-11 rounded-lg bg-app-muted border border-app-border flex items-center justify-center text-app-fg hover:opacity-85 transition-colors cursor-pointer"
-            aria-label="Toggle theme"
-          >
-            {theme === 'dark' ? <Moon className="w-4 h-4 text-violet-400" /> : <Sun className="w-4 h-4 text-amber-500" />}
           </button>
         </div>
       </header>
