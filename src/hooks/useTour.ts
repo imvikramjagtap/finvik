@@ -1,34 +1,76 @@
 import { driver } from 'driver.js';
-import type { DriveStep } from 'driver.js';
+import type { DriveStep, Driver } from 'driver.js';
 
 const TOUR_SEEN_KEY = 'myfintech_tour_seen';
 
-// Shared driver config
-function makeDriver(steps: DriveStep[], onComplete?: () => void) {
-  return driver({
-    showProgress: true,
-    animate: true,
-    overlayColor: 'rgba(0,0,0,0.6)',
-    stagePadding: 8,
-    stageRadius: 12,
-    allowClose: true,
-    popoverClass: 'fintech-popover',
-    nextBtnText: 'Next →',
-    prevBtnText: '← Back',
-    doneBtnText: 'Got it ✓',
-    onDestroyed: onComplete,
-    steps,
-  });
+/** Matches Tailwind `md` — mobile layout below this width. */
+export const TOUR_MOBILE_MAX_WIDTH = 767;
+
+export type TourLayout = 'mobile' | 'desktop';
+
+export function isMobileTourViewport(width?: number): boolean {
+  const w =
+    width ??
+    (typeof window !== 'undefined' ? window.innerWidth : TOUR_MOBILE_MAX_WIDTH + 1);
+  return w <= TOUR_MOBILE_MAX_WIDTH;
 }
 
-// ─────────────────────────────────────────────
-// WELCOME TOUR — runs once after onboarding
-// ─────────────────────────────────────────────
-function existingSteps(steps: DriveStep[]): DriveStep[] {
+export function getTourLayout(width?: number): TourLayout {
+  return isMobileTourViewport(width) ? 'mobile' : 'desktop';
+}
+
+export function existingSteps(steps: DriveStep[]): DriveStep[] {
   return steps.filter(step => {
     if (!step.element) return true;
     if (typeof step.element === 'string') return !!document.querySelector(step.element);
     return true;
+  });
+}
+
+function mobilePopoverClamp(wrapper: HTMLElement) {
+  const pad = 8;
+  const bottomReserve = 88;
+  const rect = wrapper.getBoundingClientRect();
+  let shiftY = 0;
+  let shiftX = 0;
+
+  if (rect.bottom > window.innerHeight - bottomReserve) {
+    shiftY = rect.bottom - (window.innerHeight - bottomReserve);
+  }
+  if (rect.top - shiftY < pad) {
+    shiftY = rect.top - pad;
+  }
+  if (rect.left < pad) {
+    shiftX = pad - rect.left;
+  } else if (rect.right > window.innerWidth - pad) {
+    shiftX = window.innerWidth - pad - rect.right;
+  }
+
+  if (shiftY !== 0 || shiftX !== 0) {
+    wrapper.style.transform = `translate(${shiftX}px, ${-shiftY}px)`;
+  }
+}
+
+function makeDriver(steps: DriveStep[], onComplete?: () => void): Driver {
+  const mobile = isMobileTourViewport();
+  return driver({
+    showProgress: true,
+    animate: true,
+    overlayColor: 'rgba(0,0,0,0.6)',
+    stagePadding: mobile ? 6 : 8,
+    stageRadius: 12,
+    allowClose: true,
+    popoverClass: 'fintech-popover',
+    popoverOffset: mobile ? 14 : 10,
+    nextBtnText: 'Next →',
+    prevBtnText: '← Back',
+    doneBtnText: 'Got it ✓',
+    onDestroyed: onComplete,
+    onPopoverRender: popover => {
+      if (!isMobileTourViewport()) return;
+      mobilePopoverClamp(popover.wrapper);
+    },
+    steps,
   });
 }
 
@@ -37,80 +79,148 @@ function driveExisting(steps: DriveStep[], fallback?: DriveStep) {
   makeDriver(
     filtered.length
       ? filtered
-      : [fallback ?? { popover: { title: 'Tour', description: 'Nothing to highlight on this screen right now.' } }]
+      : [
+          fallback ?? {
+            popover: {
+              title: 'Tour',
+              description: 'Nothing to highlight on this screen right now.',
+            },
+          },
+        ]
   ).drive();
 }
 
-export function startWelcomeTour() {
-  localStorage.setItem(TOUR_SEEN_KEY, 'true');
+type PopSide = 'top' | 'right' | 'bottom' | 'left';
+type PopAlign = 'start' | 'center' | 'end';
 
-  const steps = existingSteps([
+function pop(
+  title: string,
+  description: string,
+  side?: PopSide,
+  align?: PopAlign
+): NonNullable<DriveStep['popover']> {
+  return {
+    title,
+    description,
+    ...(side ? { side } : {}),
+    ...(align ? { align } : {}),
+  };
+}
+
+// ─────────────────────────────────────────────
+// WELCOME TOUR — runs once after onboarding
+// ─────────────────────────────────────────────
+
+export function buildWelcomeSteps(layout: TourLayout): DriveStep[] {
+  const shared: DriveStep[] = [
     {
       element: '#driver-add-expense',
-      popover: {
-        title: 'Welcome to FinVik!',
-        description:
-          'This is your quick add panel. Log a spend in seconds — just answer a few questions one at a time.',
-        side: 'right',
-        align: 'start',
-      },
+      popover: pop(
+        'Welcome to FinVik!',
+        'This is your quick add panel. Log a spend in seconds — just answer a few questions one at a time.',
+        layout === 'mobile' ? 'bottom' : 'right',
+        'start'
+      ),
     },
     {
       element: '#driver-stats-row',
-      popover: {
-        title: 'Your month at a glance',
-        description:
-          'See your total spend, remaining balance, and transaction count for the current month — always up to date.',
-        side: 'bottom',
-        align: 'start',
-      },
+      popover: pop(
+        'Your month at a glance',
+        'See your total spend, remaining balance, and transaction count for the current month — always up to date.',
+        'bottom',
+        'start'
+      ),
     },
     {
       element: '#driver-budget-cards',
-      popover: {
-        title: '50 / 30 / 20 Budget Tracking',
-        description:
-          'Three cards track your Needs, Wants, and Savings separately. Color changes to red when you go over budget.',
-        side: 'top',
-        align: 'start',
-      },
+      popover: pop(
+        '50 / 30 / 20 Budget Tracking',
+        'Three cards track your Needs, Wants, and Savings separately. Color changes to red when you go over budget.',
+        layout === 'mobile' ? 'bottom' : 'top',
+        'start'
+      ),
     },
+  ];
+
+  if (layout === 'mobile') {
+    return [
+      ...shared,
+      {
+        element: '#driver-nav-mobile',
+        popover: pop(
+          'Bottom navigation',
+          'Home, Insights, Weekly, and Calendar live here. The center Add button opens the expense wizard from any screen.',
+          'top',
+          'center'
+        ),
+      },
+      {
+        element: '#driver-private-toggle-mobile',
+        popover: pop(
+          'Private Mode',
+          'Hides money amounts across the app — great for sharing your screen. Percentages and progress bars remain visible.',
+          'bottom',
+          'end'
+        ),
+      },
+      {
+        element: '#driver-settings-nav-mobile',
+        popover: pop(
+          'Settings',
+          'Theme, Help & Guides, salary, budget split, and categories are all under Settings.',
+          'bottom',
+          'end'
+        ),
+      },
+    ];
+  }
+
+  return [
+    ...shared,
     {
       element: '#driver-nav-sidebar',
-      popover: {
-        title: 'Navigation',
-        description:
-          'Each tab shows a different view — Insights for trends and breakdowns, Weekly for limits, Calendar to see spending by day.',
-        side: 'right',
-        align: 'center',
-      },
+      popover: pop(
+        'Navigation',
+        'Each tab shows a different view — Insights for trends and breakdowns, Weekly for limits, Calendar to see spending by day.',
+        'right',
+        'center'
+      ),
     },
     {
       element: '#driver-private-toggle',
-      popover: {
-        title: 'Private Mode',
-        description:
-          'Hides money amounts across the app — great for sharing your screen. Percentages and progress bars remain visible.',
-        side: 'top',
-        align: 'start',
-      },
+      popover: pop(
+        'Private Mode',
+        'Hides money amounts across the app — great for sharing your screen. Percentages and progress bars remain visible.',
+        'top',
+        'start'
+      ),
     },
     {
       element: '#driver-settings-nav',
-      popover: {
-        title: 'Settings',
-        description:
-          'Update salary and budget, switch theme, open Help & Guides, and manage categories anytime.',
-        side: 'right',
-        align: 'start',
-      },
+      popover: pop(
+        'Settings',
+        'Update salary and budget, switch theme, open Help & Guides, and manage categories anytime.',
+        'right',
+        'start'
+      ),
     },
-  ]);
+  ];
+}
 
+export function startWelcomeTour(layout: TourLayout = getTourLayout()) {
+  localStorage.setItem(TOUR_SEEN_KEY, 'true');
+  const steps = existingSteps(buildWelcomeSteps(layout));
   makeDriver(
     steps.length
       ? steps
-      : [{ popover: { title: 'Welcome to FinVik', description: 'Use the bottom nav and Add button to get started.' } }]
+      : [
+          {
+            popover: {
+              title: 'Welcome to FinVik',
+              description: 'Use the bottom nav and Add button to get started.',
+            },
+          },
+        ]
   ).drive();
 }
 
@@ -124,6 +234,7 @@ export function hasSeenTour(): boolean {
 
 export type TourFeature =
   | 'adding-expense'
+  | 'smart-entry'
   | 'dashboard'
   | 'insights'
   | 'weekly'
@@ -131,13 +242,20 @@ export type TourFeature =
   | 'settings'
   | 'private-mode';
 
-export function startFeatureTour(feature: TourFeature, navigate: (path: string) => void) {
+export function startFeatureTour(
+  feature: TourFeature,
+  navigate: (path: string) => void,
+  layout: TourLayout = getTourLayout()
+) {
   switch (feature) {
     case 'adding-expense':
-      startAddExpenseTour(navigate);
+      startAddExpenseTour(navigate, layout);
+      break;
+    case 'smart-entry':
+      startSmartEntryTour(navigate, layout);
       break;
     case 'dashboard':
-      startDashboardTour(navigate);
+      startDashboardTour(navigate, layout);
       break;
     case 'insights':
       startInsightsTour(navigate);
@@ -152,283 +270,322 @@ export function startFeatureTour(feature: TourFeature, navigate: (path: string) 
       startSettingsTour(navigate);
       break;
     case 'private-mode':
-      startPrivateModeTour(navigate);
+      startPrivateModeTour(navigate, layout);
       break;
   }
 }
 
-function startAddExpenseTour(navigate: (path: string) => void) {
+export function buildAddExpenseSteps(layout: TourLayout): DriveStep[] {
+  return [
+    {
+      element: '#driver-add-expense',
+      popover: pop(
+        'Adding an Expense',
+        'The triage wizard walks you through amount, description, category, payment, and date — one question at a time.',
+        layout === 'mobile' ? 'bottom' : 'right',
+        'start'
+      ),
+    },
+    {
+      element: '#driver-expense-amount',
+      popover: pop(
+        'Enter the Amount',
+        'Type the amount you spent. Press Enter or tap Continue to move to the next step.',
+        'bottom',
+        'start'
+      ),
+    },
+    {
+      element: '#driver-smart-entry',
+      popover: pop(
+        'Smart shortcuts',
+        'Paste a bank/UPI SMS or scan a receipt photo to prefill the wizard. You always review before saving.',
+        'top',
+        'start'
+      ),
+    },
+    {
+      element: '#driver-add-expense',
+      popover: pop(
+        'Category → Payment → Save',
+        'After the description, pick a category and payment method. Each tap advances automatically. The whole flow takes under 10 seconds.',
+        layout === 'mobile' ? 'bottom' : 'right',
+        'start'
+      ),
+    },
+  ];
+}
+
+function startAddExpenseTour(navigate: (path: string) => void, layout: TourLayout) {
   navigate('/');
   setTimeout(() => {
-    driveExisting([
-      {
-        element: '#driver-add-expense',
-        popover: {
-          title: 'Adding an Expense',
-          description:
-            'Click here to start adding. The triage wizard walks you through one question at a time.',
-          side: 'right',
-          align: 'start',
-        },
-      },
-      {
-        element: '#driver-expense-amount',
-        popover: {
-          title: 'Enter the Amount',
-          description:
-            'Type the amount you spent. Press Enter or tap Continue to move to the next step.',
-          side: 'bottom',
-        },
-      },
-      {
-        element: '#driver-expense-suggestions',
-        popover: {
-          title: 'What was it for?',
-          description:
-            'Type a description or tap one of the suggestion chips. Chips from recent expenses auto-fill the Category and Payment Mode too!',
-          side: 'bottom',
-        },
-      },
-      {
-        element: '#driver-add-expense',
-        popover: {
-          title: 'Category → Payment → Save',
-          description:
-            'After the description, pick a category and payment method. Each tap advances automatically. The whole flow takes under 10 seconds.',
-          side: 'right',
-        },
-      },
-    ]);
+    driveExisting(buildAddExpenseSteps(layout));
   }, 400);
 }
 
-function startDashboardTour(navigate: (path: string) => void) {
+export function buildSmartEntrySteps(layout: TourLayout): DriveStep[] {
+  return [
+    {
+      element: '#driver-smart-entry',
+      popover: pop(
+        'Smart Entry',
+        'Paste SMS prefill from debit/UPI/card alerts. Scan receipt runs on-device OCR — nothing is uploaded.',
+        layout === 'mobile' ? 'top' : 'bottom',
+        'start'
+      ),
+    },
+    {
+      element: '#driver-add-expense',
+      popover: pop(
+        'Review with Auto badges',
+        'Parsed amount, merchant, date, category, and payment mode land on the review step. Fields marked Auto can still be edited before you save.',
+        layout === 'mobile' ? 'bottom' : 'right',
+        'start'
+      ),
+    },
+    {
+      element: layout === 'mobile' ? '#driver-private-toggle-mobile' : '#driver-private-toggle',
+      popover: pop(
+        'Private Mode friendly',
+        'When Private Mode is on, smart-entry amounts are masked in the review step — same as the rest of the app.',
+        layout === 'mobile' ? 'bottom' : 'top',
+        layout === 'mobile' ? 'end' : 'start'
+      ),
+    },
+  ];
+}
+
+function startSmartEntryTour(navigate: (path: string) => void, layout: TourLayout) {
   navigate('/');
   setTimeout(() => {
-    driveExisting([
-      {
-        element: '#driver-stats-row',
-        popover: {
-          title: 'Stats Row',
-          description:
-            'Your monthly summary — total spent, remaining balance, transaction count, and your savings goal progress.',
-          side: 'bottom',
-        },
-      },
-      {
-        element: '#driver-budget-cards',
-        popover: {
-          title: 'Budget Cards',
-          description:
-            'One card per budget type. The progress bar fills as you spend. It turns red if you go over budget for that category.',
-          side: 'top',
-        },
-      },
-      {
-        element: '#driver-recent-transactions',
-        popover: {
-          title: 'Recent Transactions',
-          description:
-            'Your latest expenses are listed here. Tap any transaction to delete or see its details.',
-          side: 'top',
-        },
-      },
-    ]);
+    driveExisting(buildSmartEntrySteps(layout));
   }, 400);
+}
+
+export function buildDashboardSteps(_layout: TourLayout): DriveStep[] {
+  return [
+    {
+      element: '#driver-stats-row',
+      popover: pop(
+        'Stats Row',
+        'Your monthly summary — total spent, remaining balance, transaction count, and your savings goal progress.',
+        'bottom'
+      ),
+    },
+    {
+      element: '#driver-budget-cards',
+      popover: pop(
+        'Budget Cards',
+        'One card per budget type. The progress bar fills as you spend. It turns red if you go over budget for that category.',
+        'top'
+      ),
+    },
+    {
+      element: '#driver-recent-transactions',
+      popover: pop(
+        'Recent Transactions',
+        'Your latest expenses are listed here. Tap any transaction to delete or see its details.',
+        'top'
+      ),
+    },
+  ];
+}
+
+function startDashboardTour(navigate: (path: string) => void, layout: TourLayout) {
+  navigate('/');
+  setTimeout(() => {
+    driveExisting(buildDashboardSteps(layout));
+  }, 400);
+}
+
+export function buildInsightsSteps(): DriveStep[] {
+  return [
+    {
+      element: '#driver-insights-allocation',
+      popover: pop(
+        'Spending Allocation',
+        'See how this month’s spend splits across Needs, Wants, and Savings.',
+        'bottom'
+      ),
+    },
+    {
+      element: '#driver-insights-daily',
+      popover: pop(
+        'Daily Spending',
+        'A day-by-day chart for the selected month. Use the month stepper to compare periods.',
+        'top'
+      ),
+    },
+    {
+      element: '#driver-insights-categories',
+      popover: pop(
+        'Category Breakdown',
+        'See which categories consumed most of your budget this month.',
+        'top'
+      ),
+    },
+    {
+      element: '#driver-insights-trend',
+      popover: pop(
+        '12-Month Trend',
+        'Track Needs, Wants, and Savings across the last twelve months.',
+        'top'
+      ),
+    },
+  ];
 }
 
 function startInsightsTour(navigate: (path: string) => void) {
   navigate('/insights');
   setTimeout(() => {
-    driveExisting([
-      {
-        element: '#driver-insights-allocation',
-        popover: {
-          title: 'Spending Allocation',
-          description:
-            'See how this month’s spend splits across Needs, Wants, and Savings.',
-          side: 'bottom',
-        },
-      },
-      {
-        element: '#driver-insights-daily',
-        popover: {
-          title: 'Daily Spending',
-          description:
-            'A day-by-day chart for the selected month. Use the month stepper to compare periods.',
-          side: 'top',
-        },
-      },
-      {
-        element: '#driver-insights-categories',
-        popover: {
-          title: 'Category Breakdown',
-          description:
-            'See which categories consumed most of your budget this month.',
-          side: 'top',
-        },
-      },
-      {
-        element: '#driver-insights-trend',
-        popover: {
-          title: '12-Month Trend',
-          description:
-            'Track Needs, Wants, and Savings across the last twelve months.',
-          side: 'top',
-        },
-      },
-    ]);
+    driveExisting(buildInsightsSteps());
   }, 400);
+}
+
+export function buildWeeklySteps(): DriveStep[] {
+  return [
+    {
+      element: '#driver-weekly-summary',
+      popover: pop(
+        'Weekly Tracking',
+        'Each row represents one week of the current month. See how much you spent vs your weekly spending limit.',
+        'bottom'
+      ),
+    },
+  ];
 }
 
 function startWeeklyTour(navigate: (path: string) => void) {
   navigate('/weekly');
   setTimeout(() => {
-    driveExisting([
-      {
-        element: '#driver-weekly-summary',
-        popover: {
-          title: 'Weekly Tracking',
-          description:
-            'Each row represents one week of the current month. See how much you spent vs your weekly spending limit.',
-          side: 'bottom',
-        },
-      },
-    ]);
+    driveExisting(buildWeeklySteps());
   }, 400);
+}
+
+export function buildCalendarSteps(): DriveStep[] {
+  return [
+    {
+      element: '#driver-calendar-grid',
+      popover: pop(
+        'Calendar heatmap',
+        'Each cell is a day. Color intensity reflects how much you spent. Tap a day to inspect it.',
+        'bottom'
+      ),
+    },
+    {
+      popover: pop(
+        'Day details',
+        'Selecting a day shows the expenses logged on that date below the calendar.'
+      ),
+    },
+  ];
 }
 
 function startCalendarTour(navigate: (path: string) => void) {
   navigate('/calendar');
   setTimeout(() => {
-    driveExisting([
-      {
-        element: '#driver-calendar-grid',
-        popover: {
-          title: 'Calendar heatmap',
-          description:
-            'Each cell is a day. Color intensity reflects how much you spent. Tap a day to inspect it.',
-          side: 'bottom',
-        },
-      },
-      {
-        popover: {
-          title: 'Day details',
-          description:
-            'Selecting a day shows the expenses logged on that date below the calendar.',
-        },
-      },
-    ]);
+    driveExisting(buildCalendarSteps());
   }, 400);
+}
+
+export function buildSettingsSteps(): DriveStep[] {
+  return [
+    {
+      element: '#driver-appearance',
+      popover: pop(
+        'Appearance',
+        'Switch light/dark theme here, or open Help & Guides for interactive tours.',
+        'bottom'
+      ),
+    },
+    {
+      element: '#driver-theme-toggle',
+      popover: pop('Theme', 'Toggle between light and dark mode anytime.', 'bottom'),
+    },
+    {
+      element: '#driver-settings-help',
+      popover: pop(
+        'Help & Guides',
+        'Jump to the Help page for feature walkthroughs and the welcome tour.',
+        'bottom'
+      ),
+    },
+    {
+      element: '#driver-salary-input',
+      popover: pop(
+        'Monthly Salary',
+        'Update your monthly income here. All budget calculations automatically recalculate.',
+        'bottom'
+      ),
+    },
+    {
+      element: '#driver-budget-rule',
+      popover: pop(
+        'Budget Rule',
+        'Customize your Needs/Wants/Savings percentage split. Must total 100%.',
+        'bottom'
+      ),
+    },
+    {
+      element: '#driver-settings-categories',
+      popover: pop(
+        'Categories',
+        'Add, rename, or delete expense categories here. Each is tagged as a Need, Want, or Saving.',
+        'top'
+      ),
+    },
+    {
+      element: '#driver-settings-payment-modes',
+      popover: pop(
+        'Payment Methods',
+        'Manage the payment methods available when logging an expense.',
+        'top'
+      ),
+    },
+  ];
 }
 
 function startSettingsTour(navigate: (path: string) => void) {
   navigate('/settings');
   setTimeout(() => {
-    driveExisting([
-      {
-        element: '#driver-appearance',
-        popover: {
-          title: 'Appearance',
-          description:
-            'Switch light/dark theme here, or open Help & Guides for interactive tours.',
-          side: 'bottom',
-        },
-      },
-      {
-        element: '#driver-theme-toggle',
-        popover: {
-          title: 'Theme',
-          description: 'Toggle between light and dark mode anytime.',
-          side: 'bottom',
-        },
-      },
-      {
-        element: '#driver-settings-help',
-        popover: {
-          title: 'Help & Guides',
-          description: 'Jump to the Help page for feature walkthroughs and the welcome tour.',
-          side: 'bottom',
-        },
-      },
-      {
-        element: '#driver-salary-input',
-        popover: {
-          title: 'Monthly Salary',
-          description:
-            'Update your monthly income here. All budget calculations automatically recalculate.',
-          side: 'bottom',
-        },
-      },
-      {
-        element: '#driver-budget-rule',
-        popover: {
-          title: 'Budget Rule',
-          description:
-            'Customize your Needs/Wants/Savings percentage split. Must total 100%.',
-          side: 'bottom',
-        },
-      },
-      {
-        element: '#driver-settings-categories',
-        popover: {
-          title: 'Categories',
-          description:
-            'Add, rename, or delete expense categories here. Each is tagged as a Need, Want, or Saving.',
-          side: 'top',
-        },
-      },
-      {
-        element: '#driver-settings-payment-modes',
-        popover: {
-          title: 'Payment Methods',
-          description:
-            'Manage the payment methods available when logging an expense.',
-          side: 'top',
-        },
-      },
-    ]);
+    driveExisting(buildSettingsSteps());
   }, 400);
 }
 
-function startPrivateModeTour(navigate: (path: string) => void) {
+export function buildPrivateModeSteps(layout: TourLayout): DriveStep[] {
+  const toggle =
+    layout === 'mobile' ? '#driver-private-toggle-mobile' : '#driver-private-toggle';
+
+  return [
+    {
+      element: toggle,
+      popover: pop(
+        'Private Mode Toggle',
+        'Tap this to activate Private Mode. Money amounts across the app are immediately hidden.',
+        layout === 'mobile' ? 'bottom' : 'bottom',
+        layout === 'mobile' ? 'end' : 'start'
+      ),
+    },
+    {
+      element: '#driver-stats-row',
+      popover: pop(
+        'What gets hidden',
+        'Salary, spent totals, ledger amounts, budgets, charts, and calendar figures are replaced with ••••. Percentages and progress bars remain visible.',
+        'bottom'
+      ),
+    },
+  ];
+}
+
+function startPrivateModeTour(navigate: (path: string) => void, layout: TourLayout) {
   navigate('/');
   setTimeout(() => {
-    const toggle =
-      (document.querySelector('#driver-private-toggle') as Element | null) ||
-      (document.querySelector('#driver-private-toggle-mobile') as Element | null);
-
-    const steps: DriveStep[] = [];
-    if (toggle) {
-      steps.push({
-        element: toggle,
-        popover: {
-          title: 'Private Mode Toggle',
-          description:
-            'Tap this to activate Private Mode. Money amounts across the app are immediately hidden.',
-          side: 'bottom',
-        },
-      });
-    }
-    if (document.querySelector('#driver-stats-row')) {
-      steps.push({
-        element: '#driver-stats-row',
-        popover: {
-          title: 'What gets hidden',
-          description:
-            'Salary, spent totals, ledger amounts, budgets, charts, and calendar figures are replaced with ••••. Percentages and progress bars remain visible.',
-          side: 'bottom',
-        },
-      });
-    }
-    if (steps.length === 0) {
-      steps.push({
-        popover: {
-          title: 'Private Mode',
-          description: 'Use the eye icon in the header or sidebar to hide money amounts while sharing your screen.',
-        },
-      });
-    }
-    makeDriver(steps).drive();
+    driveExisting(buildPrivateModeSteps(layout), {
+      popover: {
+        title: 'Private Mode',
+        description:
+          'Use the eye icon in the header or sidebar to hide money amounts while sharing your screen.',
+      },
+    });
   }, 400);
 }

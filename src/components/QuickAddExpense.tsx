@@ -353,17 +353,19 @@ export function QuickAddExpense() {
                     className="w-full pl-9 pr-4 py-4 text-4xl font-extrabold bg-transparent text-app-fg border-b border-app-border focus:border-violet-500 focus:outline-none transition-all placeholder:text-[hsl(215,20%,25%)]"
                   />
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPasteError(null);
-                    setShowPaste(true);
-                  }}
-                  className="w-full min-h-11 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold bg-app-muted border border-dashed border-app-border text-app-fg hover:border-violet-500/50 transition-all"
-                >
-                  <ClipboardPaste className="w-4 h-4 text-violet-400" />
-                  Paste SMS
-                </button>
+                <div id="driver-smart-entry" className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPasteError(null);
+                      setShowPaste(true);
+                    }}
+                    className="w-full min-h-11 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold bg-app-muted border border-dashed border-app-border text-app-fg hover:border-violet-500/50 transition-all"
+                  >
+                    <ClipboardPaste className="w-4 h-4 text-violet-400" />
+                    Paste SMS
+                  </button>
+                </div>
                 <p className="text-xs text-[hsl(215,20%,40%)]">Press Enter or click Next to continue</p>
               </div>
             )}

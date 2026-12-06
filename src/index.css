@@ -179,8 +179,10 @@ body {
   border: none !important;
   border-radius: 16px !important;
   padding: 24px !important;
+  max-width: min(360px, calc(100vw - 24px)) !important;
   box-shadow: 0 20px 50px -12px rgba(139, 92, 246, 0.5), 0 0 0 1px rgba(0, 0, 0, 0.05) !important;
   font-family: 'Inter', sans-serif !important;
+  box-sizing: border-box !important;
 }
 
 .fintech-popover .driver-popover-title {
@@ -198,6 +200,38 @@ body {
 
 .fintech-popover .driver-popover-footer {
   margin-top: 24px !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+
+@media (max-width: 767px) {
+  .fintech-popover {
+    padding: 14px 16px !important;
+    border-radius: 14px !important;
+    max-width: calc(100vw - 16px) !important;
+  }
+
+  .fintech-popover .driver-popover-title {
+    font-size: 1.05rem !important;
+    margin-bottom: 8px !important;
+    padding-right: 20px !important;
+  }
+
+  .fintech-popover .driver-popover-description {
+    font-size: 0.85rem !important;
+    line-height: 1.45 !important;
+  }
+
+  .fintech-popover .driver-popover-footer {
+    margin-top: 14px !important;
+  }
+
+  .fintech-popover button.driver-popover-next-btn,
+  .fintech-popover button.driver-popover-done-btn,
+  .fintech-popover button.driver-popover-prev-btn {
+    padding: 8px 14px !important;
+    font-size: 0.8rem !important;
+  }
 }
 
 .fintech-popover .driver-popover-progress-text {

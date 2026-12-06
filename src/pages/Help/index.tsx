@@ -11,6 +11,7 @@ import {
   HelpCircle,
   ChevronRight,
   Sparkles,
+  ClipboardPaste,
 } from 'lucide-react';
 import { startFeatureTour, startWelcomeTour, type TourFeature } from '@/hooks/useTour';
 
@@ -28,15 +29,26 @@ const featureCards: FeatureCard[] = [
     feature: 'adding-expense',
     icon: PlusCircle,
     title: 'Adding an Expense',
-    description: 'Learn how the triage wizard works, how to use suggestion chips, and how previous transactions auto-fill the form.',
+    description:
+      'Learn the 5-step triage wizard — amount, description, category, payment, and date — plus suggestion chips.',
     color: 'text-violet-400',
+    navigateTo: '/',
+  },
+  {
+    feature: 'smart-entry',
+    icon: ClipboardPaste,
+    title: 'Smart Entry',
+    description:
+      'Paste bank/UPI/card SMS or scan a receipt photo to prefill an expense. Review Auto-filled fields before saving.',
+    color: 'text-emerald-400',
     navigateTo: '/',
   },
   {
     feature: 'dashboard',
     icon: LayoutDashboard,
     title: 'Dashboard Overview',
-    description: 'Understand your monthly stats row, budget cards, and how to filter and browse your transaction ledger.',
+    description:
+      'Understand your monthly stats row, budget cards, and how to filter and browse your transaction ledger.',
     color: 'text-cyan-400',
     navigateTo: '/',
   },
@@ -44,7 +56,8 @@ const featureCards: FeatureCard[] = [
     feature: 'insights',
     icon: BarChart3,
     title: 'Insights',
-    description: 'Month stepper, spending allocation, daily chart, category breakdown, and the 12-month trend.',
+    description:
+      'Month stepper, spending allocation, daily chart, category breakdown, and the 12-month trend.',
     color: 'text-amber-400',
     navigateTo: '/insights',
   },
@@ -52,7 +65,8 @@ const featureCards: FeatureCard[] = [
     feature: 'weekly',
     icon: CalendarDays,
     title: 'Weekly Tracking',
-    description: 'Track weekly spending vs your weekly limit. Understand how over-limit weeks are flagged and tracked.',
+    description:
+      'Track weekly spending vs your weekly limit. Understand how over-limit weeks are flagged and tracked.',
     color: 'text-sky-400',
     navigateTo: '/weekly',
   },
@@ -60,7 +74,8 @@ const featureCards: FeatureCard[] = [
     feature: 'calendar',
     icon: Calendar,
     title: 'Calendar View',
-    description: 'See how each day of the year is colored by spending intensity and how to view expenses per day.',
+    description:
+      'See how each day of the year is colored by spending intensity and how to view expenses per day.',
     color: 'text-rose-400',
     navigateTo: '/calendar',
   },
@@ -68,7 +83,8 @@ const featureCards: FeatureCard[] = [
     feature: 'settings',
     icon: Settings,
     title: 'Settings & Customisation',
-    description: 'Update your salary, budget split percentages, weekly limit, categories, and payment methods.',
+    description:
+      'Theme, Help & Guides, salary, budget split, weekly limit, categories, and payment methods.',
     color: 'text-orange-400',
     navigateTo: '/settings',
   },
@@ -76,7 +92,8 @@ const featureCards: FeatureCard[] = [
     feature: 'private-mode',
     icon: Eye,
     title: 'Private Mode',
-    description: 'Learn what Private Mode hides, what remains visible, and how to quickly toggle it on and off.',
+    description:
+      'Learn what Private Mode hides, what remains visible, and how to quickly toggle it on and off.',
     color: 'text-pink-400',
     navigateTo: '/',
   },

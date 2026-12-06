@@ -143,6 +143,7 @@ export function MobileNav() {
             </button>
           )}
           <NavLink
+            id="driver-settings-nav-mobile"
             to="/settings"
             className="min-h-11 min-w-11 rounded-lg bg-app-muted border border-app-border flex items-center justify-center text-app-fg hover:opacity-85 transition-colors"
             aria-label="Settings"
@@ -160,7 +161,10 @@ export function MobileNav() {
         </div>
       </header>
 
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-app-card border-t border-app-border px-1 pt-1 safe-area-bottom w-full">
+      <nav
+        id="driver-nav-mobile"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-app-card border-t border-app-border px-1 pt-1 safe-area-bottom w-full"
+      >
         <div className="grid grid-cols-5 w-full items-end">
           {mobileNavItems.slice(0, 2).map(({ path, label, icon: Icon }) => (
             <NavLink
@@ -180,6 +184,7 @@ export function MobileNav() {
           ))}
 
           <button
+            id="driver-mobile-add"
             type="button"
             onClick={openQuickAdd}
             className="flex flex-col items-center justify-center gap-0.5 py-1 min-h-12 rounded-lg text-violet-500 dark:text-violet-400"
