@@ -11,6 +11,15 @@ export interface OcrControllers {
   cancel: () => void;
 }
 
+type TesseractWorker = {
+  recognize: (image: Blob) => Promise<{ data: { text: string } }>;
+  terminate: () => Promise<unknown>;
+};
+
+function abortError(): DOMException {
+  return new DOMException('Aborted', 'AbortError');
+}
+
 /** Downscale and grayscale a photo before OCR for speed. */
 export async function prepareImageForOcr(
   file: Blob,
@@ -55,7 +64,7 @@ export async function prepareImageForOcr(
 
 /**
  * Lazily load Tesseract.js and run English OCR with self-hosted worker/core/lang.
- * Call `cancel()` on the returned controllers to abort and free the worker.
+ * AbortSignal is honored during import, worker creation, and recognition.
  */
 export async function runReceiptOcr(
   file: Blob,
@@ -66,58 +75,73 @@ export async function runReceiptOcr(
   } = {}
 ): Promise<{ parsed: ParsedReceipt; controllers: OcrControllers }> {
   if (options.signal?.aborted) {
-    throw new DOMException('Aborted', 'AbortError');
+    throw abortError();
   }
 
-  const { createWorker } = await import('tesseract.js');
-
-  const worker = await createWorker('eng', 1, {
-    workerPath: `${TESSERACT_BASE}/worker.min.js`,
-    corePath: TESSERACT_BASE,
-    langPath: TESSERACT_BASE,
-    gzip: true,
-    workerBlobURL: false,
-    logger: m => {
-      if (typeof m.progress === 'number') {
-        options.onProgress?.({
-          status: String(m.status ?? 'recognizing'),
-          progress: m.progress,
-        });
-      }
-    },
-  });
-
   let cancelled = false;
-  const controllers: OcrControllers = {
-    cancel: () => {
-      cancelled = true;
-      void worker.terminate();
-    },
+  let worker: TesseractWorker | null = null;
+
+  const cancel = () => {
+    cancelled = true;
+    if (worker) void worker.terminate();
   };
 
-  const onAbort = () => controllers.cancel();
+  const controllers: OcrControllers = { cancel };
+  const onAbort = () => cancel();
   options.signal?.addEventListener('abort', onAbort, { once: true });
 
+  const throwIfAborted = () => {
+    if (cancelled || options.signal?.aborted) throw abortError();
+  };
+
   try {
-    const prepared = await prepareImageForOcr(file);
+    const { createWorker } = await import('tesseract.js');
+    throwIfAborted();
+
+    worker = (await createWorker('eng', 1, {
+      workerPath: `${TESSERACT_BASE}/worker.min.js`,
+      corePath: TESSERACT_BASE,
+      langPath: TESSERACT_BASE,
+      gzip: true,
+      workerBlobURL: false,
+      logger: m => {
+        if (cancelled || options.signal?.aborted) return;
+        if (typeof m.progress === 'number') {
+          options.onProgress?.({
+            status: String(m.status ?? 'recognizing'),
+            progress: m.progress,
+          });
+        }
+      },
+    })) as TesseractWorker;
+
     if (cancelled || options.signal?.aborted) {
-      throw new DOMException('Aborted', 'AbortError');
+      try {
+        await worker.terminate();
+      } catch {
+        // already tearing down
+      }
+      worker = null;
+      throw abortError();
     }
 
+    const prepared = await prepareImageForOcr(file);
+    throwIfAborted();
+
     const result = await worker.recognize(prepared);
-    if (cancelled || options.signal?.aborted) {
-      throw new DOMException('Aborted', 'AbortError');
-    }
+    throwIfAborted();
 
     const text = result.data.text ?? '';
     const parsed = parseReceiptOcr(text, options.now ?? new Date());
     return { parsed, controllers };
   } finally {
     options.signal?.removeEventListener('abort', onAbort);
-    try {
-      await worker.terminate();
-    } catch {
-      // already terminated on cancel
+    if (worker) {
+      try {
+        await worker.terminate();
+      } catch {
+        // already terminated on cancel
+      }
     }
   }
 }

@@ -27,9 +27,31 @@ export function existingSteps(steps: DriveStep[]): DriveStep[] {
   });
 }
 
+function readSafeAreaInsetBottom(): number {
+  const probe = document.createElement('div');
+  probe.setAttribute('aria-hidden', 'true');
+  probe.style.cssText =
+    'position:fixed;left:0;bottom:0;width:0;height:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none;';
+  document.body.appendChild(probe);
+  const height = probe.getBoundingClientRect().height;
+  probe.remove();
+  return Number.isFinite(height) ? height : 0;
+}
+
+/** Space reserved at the bottom for the mobile nav + iPhone home indicator. */
+export function getMobileTourBottomReserve(): number {
+  const nav = document.querySelector('#driver-nav-mobile');
+  if (nav) {
+    const top = nav.getBoundingClientRect().top;
+    const reserve = window.innerHeight - top;
+    if (reserve > 0) return reserve + 8;
+  }
+  return 72 + readSafeAreaInsetBottom();
+}
+
 function mobilePopoverClamp(wrapper: HTMLElement) {
   const pad = 8;
-  const bottomReserve = 88;
+  const bottomReserve = getMobileTourBottomReserve();
   const rect = wrapper.getBoundingClientRect();
   let shiftY = 0;
   let shiftX = 0;

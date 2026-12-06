@@ -3,6 +3,7 @@ import {
   TOUR_MOBILE_MAX_WIDTH,
   getTourLayout,
   isMobileTourViewport,
+  getMobileTourBottomReserve,
   buildWelcomeSteps,
   buildAddExpenseSteps,
   buildSmartEntrySteps,
@@ -124,5 +125,24 @@ describe('existingSteps filtering', () => {
       { popover: { title: 'plain', description: 'ok' } },
     ]);
     expect(steps).toHaveLength(2);
+  });
+});
+
+describe('mobile tour bottom reserve', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('uses the top of #driver-nav-mobile when present', () => {
+    document.body.innerHTML = `<nav id="driver-nav-mobile" style="position:fixed;left:0;right:0;bottom:0;height:80px;"></nav>`;
+    const nav = document.getElementById('driver-nav-mobile')!;
+    const top = nav.getBoundingClientRect().top;
+    const expected = window.innerHeight - top + 8;
+    expect(getMobileTourBottomReserve()).toBe(expected);
+  });
+
+  it('falls back without the mobile nav', () => {
+    document.body.innerHTML = '';
+    expect(getMobileTourBottomReserve()).toBeGreaterThanOrEqual(72);
   });
 });

@@ -32,7 +32,7 @@ const PREFERRED_LABELS: { pattern: RegExp; score: number; label: string }[] = [
 ];
 
 const AVOID_LABEL =
-  /\b(?:sub\s*-?\s*total|subtotal|taxable|tax\b|c?gst|s?gst|i?gst|vat\b|cess\b|change\b|tender(?:ed)?|cash\s*tender|round\s*off|discount|savings?|you\s*saved|balance\s*due|tip\b|service\s*charge|delivery\s*(?:fee|charge)|packing)\b/i;
+  /\b(?:sub\s*-?\s*total|subtotal|total\s*(?:items?|qty|quantity|count)|taxable|tax\b|c?gst|s?gst|i?gst|vat\b|cess\b|change\b|tender(?:ed)?|cash\s*tender|round\s*off|discount|savings?|you\s*saved|balance\s*due|tip\b|service\s*charge|delivery\s*(?:fee|charge)|packing)\b/i;
 
 const AMOUNT_TOKEN =
   /(?:(?:rs\.?|inr|₹)\s*)?([\d,]+(?:\.\d{1,2})?)/gi;
@@ -40,11 +40,19 @@ const AMOUNT_TOKEN =
 const NOISE_LINE =
   /^(?:tel|phone|ph|mob|gstin|gst|cin|fssai|invoice|inv|bill\s*no|order\s*no|token|www\.|http|thank|visit|customer\s*care)/i;
 
+/** Fix common OCR confusions in total labels (0/O, 1/l). */
+function normalizeOcrLabelTypos(line: string): string {
+  return line
+    .replace(/\bt0tal\b/gi, 'Total')
+    .replace(/\btota1\b/gi, 'Total')
+    .replace(/\bgrand\s*t0tal\b/gi, 'Grand Total');
+}
+
 function normalizeLines(text: string): string[] {
   return text
     .replace(/\r/g, '\n')
     .split('\n')
-    .map(l => l.replace(/\s+/g, ' ').trim())
+    .map(l => normalizeOcrLabelTypos(l.replace(/\s+/g, ' ').trim()))
     .filter(Boolean);
 }
 
@@ -61,8 +69,12 @@ function preferredLabel(line: string): { score: number; label: string } | null {
   if (AVOID_LABEL.test(line)) return null;
   for (const pref of PREFERRED_LABELS) {
     if (pref.pattern.test(line)) {
-      // Bare "Total" must not be part of avoided compound already caught above
-      if (pref.label === 'total' && /\bsub\s*-?\s*total\b/i.test(line)) return null;
+      if (
+        pref.label === 'total' &&
+        /\b(?:sub\s*-?\s*total|total\s*(?:items?|qty|quantity|count))\b/i.test(line)
+      ) {
+        return null;
+      }
       return { score: pref.score, label: pref.label };
     }
   }

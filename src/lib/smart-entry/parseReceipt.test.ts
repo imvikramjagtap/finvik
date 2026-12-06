@@ -140,6 +140,37 @@ describe('extractReceiptAmount', () => {
     expect(extractReceiptAmount(TRICKY_MULTI)).toBe(240);
   });
 
+  it('ignores Total Items and Total Qty counts', () => {
+    const text = `
+Corner Store
+Total Items            4
+Total Qty              7
+Subtotal             180.00
+GST                   18.00
+Grand Total          198.00
+`;
+    expect(extractReceiptAmount(text)).toBe(198);
+
+    const qtyOnlyAsNoise = `
+Mart
+Total Qty              12
+Total Items             5
+Amount Payable        450.00
+`;
+    expect(extractReceiptAmount(qtyOnlyAsNoise)).toBe(450);
+  });
+
+  it('reads OCR typo T0TAL as Total', () => {
+    const text = `
+Snack Stall
+05-12-2026
+Samosa                 40.00
+Chai                   20.00
+T0TAL                  60.00
+`;
+    expect(extractReceiptAmount(text)).toBe(60);
+  });
+
   it('returns null when no total label is present', () => {
     expect(extractReceiptAmount('Just some items\nMilk 50\nBread 40')).toBeNull();
   });

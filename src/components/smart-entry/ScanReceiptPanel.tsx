@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Camera, ImageIcon, Loader2, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { runReceiptOcr } from '@/lib/smart-entry/ocrReceipt';
@@ -14,15 +14,26 @@ export function ScanReceiptPanel({ onResult, onClose, error }: Props) {
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
 
   const [scanning, setScanning] = useState(false);
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      abortRef.current?.abort();
+      abortRef.current = null;
+    };
+  }, []);
+
   const resetScan = () => {
     abortRef.current?.abort();
     abortRef.current = null;
+    if (!mountedRef.current) return;
     setScanning(false);
     setProgress(0);
     setStatus('');
@@ -34,6 +45,8 @@ export function ScanReceiptPanel({ onResult, onClose, error }: Props) {
       setLocalError('Please choose a photo of the receipt.');
       return;
     }
+
+    abortRef.current?.abort();
 
     setLocalError(null);
     setScanning(true);
@@ -47,10 +60,13 @@ export function ScanReceiptPanel({ onResult, onClose, error }: Props) {
       const { parsed } = await runReceiptOcr(file, {
         signal: controller.signal,
         onProgress: p => {
+          if (!mountedRef.current || controller.signal.aborted) return;
           setStatus(p.status.replace(/_/g, ' '));
           setProgress(Math.round(p.progress * 100));
         },
       });
+
+      if (!mountedRef.current || controller.signal.aborted) return;
 
       if (parsed.amount == null) {
         setLocalError(parsed.message ?? 'Could not read a total from this receipt.');
@@ -60,14 +76,20 @@ export function ScanReceiptPanel({ onResult, onClose, error }: Props) {
 
       onResult(parsed);
     } catch (err) {
+      if (!mountedRef.current) return;
       if (err instanceof DOMException && err.name === 'AbortError') {
         setLocalError(null);
+        setScanning(false);
+        setProgress(0);
+        setStatus('');
       } else {
         setLocalError('OCR failed. Try another photo with clearer lighting.');
+        setScanning(false);
       }
-      setScanning(false);
     } finally {
-      abortRef.current = null;
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
     }
   };
 

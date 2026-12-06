@@ -140,7 +140,7 @@ export default function Help() {
               navigate('/');
               setTimeout(() => startWelcomeTour(), 300);
             }}
-            className="flex-shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-600 hover:from-violet-500 hover:to-cyan-500 text-white text-xs font-semibold transition-all hover:shadow-lg hover:shadow-violet-500/20 cursor-pointer"
+            className="flex-shrink-0 min-h-11 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-600 hover:from-violet-500 hover:to-cyan-500 text-white text-xs font-semibold transition-all hover:shadow-lg hover:shadow-violet-500/20 cursor-pointer"
           >
             Start Tour <ChevronRight className="w-3.5 h-3.5" />
           </button>
@@ -167,7 +167,7 @@ export default function Help() {
                 </div>
                 <button
                   onClick={() => handleStartTour(feature, navigateTo)}
-                  className="flex-shrink-0 flex items-center gap-1 px-3 py-1.5 rounded-lg bg-app-muted border border-app-border hover:border-violet-500/40 hover:bg-app-muted/80 text-app-fg text-xs font-medium transition-all cursor-pointer mt-0.5"
+                  className="flex-shrink-0 min-h-11 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-app-muted border border-app-border hover:border-violet-500/40 hover:bg-app-muted/80 text-app-fg text-xs font-medium transition-all cursor-pointer mt-0.5"
                 >
                   Tour <ChevronRight className="w-3 h-3" />
                 </button>
