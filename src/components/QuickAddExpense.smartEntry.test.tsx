@@ -34,11 +34,12 @@ describe('QuickAddExpense smart entry', () => {
     });
   });
 
-  it('shows Paste SMS on the amount step and prefills a debit SMS', async () => {
+  it('shows Paste SMS and Scan receipt on the amount step and prefills a debit SMS', async () => {
     const user = userEvent.setup();
     render(<QuickAddExpense />);
 
     expect(screen.getByRole('button', { name: /paste sms/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /scan receipt/i })).toBeTruthy();
     await openPasteAndFill(user, SYNTHETIC_SMS);
 
     await waitFor(() => {

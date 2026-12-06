@@ -362,7 +362,8 @@ function startSmartEntryTour(navigate: (path: string) => void, layout: TourLayou
   }, 400);
 }
 
-export function buildDashboardSteps(_layout: TourLayout): DriveStep[] {
+export function buildDashboardSteps(_layout: TourLayout = 'desktop'): DriveStep[] {
+  void _layout;
   return [
     {
       element: '#driver-stats-row',

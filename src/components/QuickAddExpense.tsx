@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Plus, ArrowLeft, ArrowRight, Loader2, Calendar, FileText, CheckCircle2, ClipboardPaste } from 'lucide-react';
+import { Plus, ArrowLeft, ArrowRight, Loader2, Calendar, FileText, CheckCircle2, ClipboardPaste, Camera } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { cn } from '@/lib/utils';
 import { toLocalDateString, localDateDaysAgo } from '@/lib/date';
@@ -9,7 +9,10 @@ import {
   suggestCategory,
   suggestPaymentMode,
 } from '@/lib/smart-entry';
+import type { ParsedReceipt } from '@/lib/smart-entry';
+import type { ExpenseSource } from '@/types';
 import { PasteSmsPanel } from '@/components/smart-entry/PasteSmsPanel';
+import { ScanReceiptPanel } from '@/components/smart-entry/ScanReceiptPanel';
 import { AutoFilledBadge } from '@/components/smart-entry/AutoFilledBadge';
 
 type Step = 'AMOUNT' | 'DESCRIPTION' | 'CATEGORY' | 'PAYMENT_MODE' | 'DATE_NOTES';
@@ -18,6 +21,7 @@ const STEPS: Step[] = ['AMOUNT', 'DESCRIPTION', 'CATEGORY', 'PAYMENT_MODE', 'DAT
 const DEFAULT_SUGGESTIONS = ['Coffee', 'Groceries', 'Food Delivery', 'Uber/Ride', 'Rent/Bills', 'Shopping', 'Dining Out', 'Medicines'];
 
 type AutoField = 'amount' | 'description' | 'category' | 'paymentMode' | 'date';
+type SmartPanel = 'paste' | 'scan' | null;
 
 export function QuickAddExpense() {
   const { addExpense, categories, paymentModes, expenses, quickAddOpen, closeQuickAdd } = useAppStore();
@@ -34,11 +38,13 @@ export function QuickAddExpense() {
   const [notes, setNotes] = useState<string>('');
   const [merchant, setMerchant] = useState<string>('');
   const [rawSms, setRawSms] = useState<string | undefined>(undefined);
+  const [entrySource, setEntrySource] = useState<ExpenseSource>('manual');
   const [fromSmartEntry, setFromSmartEntry] = useState(false);
   const [autoFields, setAutoFields] = useState<Set<AutoField>>(new Set());
 
-  const [showPaste, setShowPaste] = useState(false);
+  const [smartPanel, setSmartPanel] = useState<SmartPanel>(null);
   const [pasteError, setPasteError] = useState<string | null>(null);
+  const [scanError, setScanError] = useState<string | null>(null);
 
   const [isSaving, setIsSaving] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -73,13 +79,13 @@ export function QuickAddExpense() {
   const dateInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (showPaste) return;
+    if (smartPanel) return;
     if (currentStep === 'AMOUNT') {
       amountInputRef.current?.focus();
     } else if (currentStep === 'DESCRIPTION') {
       descInputRef.current?.focus();
     }
-  }, [currentStep, showPaste]);
+  }, [currentStep, smartPanel]);
 
   const stepIndex = STEPS.indexOf(currentStep);
   const progressPercent = ((stepIndex + 1) / STEPS.length) * 100;
@@ -125,9 +131,10 @@ export function QuickAddExpense() {
 
   const handleBack = () => {
     setErrorMsg(null);
-    if (showPaste) {
-      setShowPaste(false);
+    if (smartPanel) {
+      setSmartPanel(null);
       setPasteError(null);
+      setScanError(null);
       return;
     }
     const prevIdx = stepIndex - 1;
@@ -147,10 +154,12 @@ export function QuickAddExpense() {
     setNotes('');
     setMerchant('');
     setRawSms(undefined);
+    setEntrySource('manual');
     setFromSmartEntry(false);
     setAutoFields(new Set());
-    setShowPaste(false);
+    setSmartPanel(null);
     setPasteError(null);
+    setScanError(null);
     setErrorMsg(null);
   };
 
@@ -164,6 +173,55 @@ export function QuickAddExpense() {
       next.delete(field);
       return next;
     });
+  };
+
+  const applySmartDraft = (draft: {
+    amount: number;
+    merchant: string | null;
+    date: string | null;
+    paymentMode: Parameters<typeof suggestPaymentMode>[0];
+    rawSms?: string;
+    source: Exclude<ExpenseSource, 'manual'>;
+  }) => {
+    const auto: AutoField[] = ['amount'];
+    setAmount(String(draft.amount));
+
+    const desc = draft.merchant?.trim() || '';
+    setDescription(desc);
+    setMerchant(draft.merchant ?? '');
+    if (desc) auto.push('description');
+
+    if (draft.date) {
+      setDate(draft.date);
+      auto.push('date');
+    }
+
+    const cat = suggestCategory(draft.merchant, categories, expenses);
+    if (cat.categoryId) {
+      setSelectedCategoryId(cat.categoryId);
+      auto.push('category');
+    } else {
+      setSelectedCategoryId('');
+    }
+
+    const pmId = suggestPaymentMode(draft.paymentMode, paymentModes);
+    if (pmId) {
+      setSelectedPaymentModeId(pmId);
+      auto.push('paymentMode');
+    } else {
+      setSelectedPaymentModeId('');
+    }
+
+    setRawSms(draft.source === 'sms' ? draft.rawSms : undefined);
+    setEntrySource(draft.source);
+    setFromSmartEntry(true);
+    markAuto(auto);
+    setSmartPanel(null);
+    setPasteError(null);
+    setScanError(null);
+    setDirection('next');
+    setCurrentStep('DATE_NOTES');
+    setErrorMsg(null);
   };
 
   const handlePasteSms = (text: string) => {
@@ -183,42 +241,30 @@ export function QuickAddExpense() {
       return;
     }
 
-    const auto: AutoField[] = ['amount'];
-    setAmount(String(parsed.amount));
+    applySmartDraft({
+      amount: parsed.amount,
+      merchant: parsed.merchant,
+      date: parsed.date,
+      paymentMode: parsed.paymentMode,
+      rawSms: parsed.raw,
+      source: 'sms',
+    });
+  };
 
-    const desc = parsed.merchant?.trim() || '';
-    setDescription(desc);
-    setMerchant(parsed.merchant ?? '');
-    if (desc) auto.push('description');
-
-    if (parsed.date) {
-      setDate(parsed.date);
-      auto.push('date');
+  const handleReceiptResult = (parsed: ParsedReceipt) => {
+    setScanError(null);
+    if (parsed.amount == null) {
+      setScanError(parsed.message ?? 'Could not read a total from this receipt.');
+      return;
     }
 
-    const cat = suggestCategory(parsed.merchant, categories, expenses);
-    if (cat.categoryId) {
-      setSelectedCategoryId(cat.categoryId);
-      auto.push('category');
-    } else {
-      setSelectedCategoryId('');
-    }
-
-    const pmId = suggestPaymentMode(parsed.paymentMode, paymentModes);
-    if (pmId) {
-      setSelectedPaymentModeId(pmId);
-      auto.push('paymentMode');
-    } else {
-      setSelectedPaymentModeId('');
-    }
-
-    setRawSms(parsed.raw);
-    setFromSmartEntry(true);
-    markAuto(auto);
-    setShowPaste(false);
-    setDirection('next');
-    setCurrentStep('DATE_NOTES');
-    setErrorMsg(null);
+    applySmartDraft({
+      amount: parsed.amount,
+      merchant: parsed.merchant,
+      date: parsed.date,
+      paymentMode: parsed.paymentMode,
+      source: 'receipt',
+    });
   };
 
   const handleSave = async () => {
@@ -249,8 +295,8 @@ export function QuickAddExpense() {
         paymentModeId: selectedPaymentModeId,
         notes: notes.trim() || undefined,
         merchant: merchant.trim() || undefined,
-        source: fromSmartEntry ? 'sms' : 'manual',
-        rawSms: fromSmartEntry ? rawSms : undefined,
+        source: fromSmartEntry ? entrySource : 'manual',
+        rawSms: entrySource === 'sms' ? rawSms : undefined,
       });
 
       setSuccess(true);
@@ -280,12 +326,14 @@ export function QuickAddExpense() {
   const selectedCategoryName = categories.find(c => c.id === selectedCategoryId)?.name;
   const selectedPaymentName = paymentModes.find(p => p.id === selectedPaymentModeId)?.name;
   const showSmartReview = fromSmartEntry && currentStep === 'DATE_NOTES';
+  const reviewLabel =
+    entrySource === 'receipt' ? 'Review receipt draft' : entrySource === 'sms' ? 'Review SMS draft' : 'Review draft';
 
   return (
     <div id="driver-add-expense" className="rounded-2xl border border-app-border bg-app-card p-6 shadow-xl relative overflow-hidden transition-all duration-300">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
-          {currentStep !== 'AMOUNT' || showPaste ? (
+          {currentStep !== 'AMOUNT' || smartPanel ? (
             <button
               onClick={handleBack}
               className="min-h-11 min-w-11 p-1.5 rounded-lg bg-app-muted border border-app-border text-app-fg hover:opacity-80 transition-colors inline-flex items-center justify-center"
@@ -299,14 +347,14 @@ export function QuickAddExpense() {
             </div>
           )}
           <span className="text-xs font-semibold text-app-fg uppercase tracking-wider">
-            {showPaste
+            {smartPanel
               ? 'Smart Entry'
               : showSmartReview
-                ? 'Review SMS draft'
+                ? reviewLabel
                 : `Step ${stepIndex + 1} of ${STEPS.length}`}
           </span>
         </div>
-        {(currentStep !== 'AMOUNT' || fromSmartEntry) && !showPaste && (
+        {(currentStep !== 'AMOUNT' || fromSmartEntry) && !smartPanel && (
           <button
             onClick={handleReset}
             className="min-h-11 px-2 text-xs text-[hsl(215,20%,45%)] hover:text-red-400 transition-colors"
@@ -316,7 +364,7 @@ export function QuickAddExpense() {
         )}
       </div>
 
-      {!showPaste && (
+      {!smartPanel && (
         <div className="w-full bg-app-muted h-1 rounded-full overflow-hidden mb-6">
           <div
             className="h-full bg-gradient-to-r from-violet-600 to-cyan-500 transition-all duration-300"
@@ -325,15 +373,24 @@ export function QuickAddExpense() {
         </div>
       )}
 
-      <div key={showPaste ? 'paste' : currentStep} className="animate-fade-in space-y-4">
-        {showPaste ? (
+      <div key={smartPanel ?? currentStep} className="animate-fade-in space-y-4">
+        {smartPanel === 'paste' ? (
           <PasteSmsPanel
             onSubmit={handlePasteSms}
             onClose={() => {
-              setShowPaste(false);
+              setSmartPanel(null);
               setPasteError(null);
             }}
             error={pasteError}
+          />
+        ) : smartPanel === 'scan' ? (
+          <ScanReceiptPanel
+            onResult={handleReceiptResult}
+            onClose={() => {
+              setSmartPanel(null);
+              setScanError(null);
+            }}
+            error={scanError}
           />
         ) : (
           <>
@@ -353,17 +410,28 @@ export function QuickAddExpense() {
                     className="w-full pl-9 pr-4 py-4 text-4xl font-extrabold bg-transparent text-app-fg border-b border-app-border focus:border-violet-500 focus:outline-none transition-all placeholder:text-[hsl(215,20%,25%)]"
                   />
                 </div>
-                <div id="driver-smart-entry" className="space-y-2">
+                <div id="driver-smart-entry" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => {
                       setPasteError(null);
-                      setShowPaste(true);
+                      setSmartPanel('paste');
                     }}
                     className="w-full min-h-11 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold bg-app-muted border border-dashed border-app-border text-app-fg hover:border-violet-500/50 transition-all"
                   >
                     <ClipboardPaste className="w-4 h-4 text-violet-400" />
                     Paste SMS
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setScanError(null);
+                      setSmartPanel('scan');
+                    }}
+                    className="w-full min-h-11 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold bg-app-muted border border-dashed border-app-border text-app-fg hover:border-violet-500/50 transition-all"
+                  >
+                    <Camera className="w-4 h-4 text-violet-400" />
+                    Scan receipt
                   </button>
                 </div>
                 <p className="text-xs text-[hsl(215,20%,40%)]">Press Enter or click Next to continue</p>
@@ -651,7 +719,11 @@ export function QuickAddExpense() {
 
                 <div className="p-3 bg-app-muted/40 rounded-xl border border-app-border text-xs space-y-1">
                   <p className="text-[hsl(215,20%,45%)]">
-                    {showSmartReview ? 'SMS draft preview:' : 'Summary Preview:'}
+                    {showSmartReview
+                      ? entrySource === 'receipt'
+                        ? 'Receipt draft preview:'
+                        : 'SMS draft preview:'
+                      : 'Summary Preview:'}
                   </p>
                   <p className="text-app-fg font-semibold">
                     {format(Number(amount) || 0)} spent on &quot;{description || '—'}&quot;
@@ -675,7 +747,7 @@ export function QuickAddExpense() {
 
       {errorMsg && <p className="text-red-400 text-xs mt-3 animate-pulse">{errorMsg}</p>}
 
-      {!showPaste && (
+      {!smartPanel && (
         <div className="flex gap-3 mt-6 pt-2 border-t border-app-border/40">
           {currentStep !== 'DATE_NOTES' ? (
             <button

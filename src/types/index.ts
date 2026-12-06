@@ -1,6 +1,6 @@
 // Core data types for FinVik app
 
-export type ExpenseSource = 'manual' | 'sms';
+export type ExpenseSource = 'manual' | 'sms' | 'receipt';
 
 export interface Expense {
   id: string;
