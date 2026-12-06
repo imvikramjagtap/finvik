@@ -13,6 +13,11 @@ export default defineConfig({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
       includeAssets: ['favicon.svg', 'pwa-192x192.png', 'pwa-512x512.png'],
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,webmanifest}'],
+        // Tesseract OCR assets are fetched on demand and cached at runtime (not precached).
+        navigateFallbackDenylist: [/^\/tesseract\//],
+      },
       manifest: {
         name: 'FinVik — Personal Finance Manager',
         short_name: 'FinVik',
