@@ -88,7 +88,18 @@ export const storageService = {
     const catMap = new Map(categories.map(c => [c.id, c]));
     const pmMap = new Map(paymentModes.map(p => [p.id, p]));
     
-    const headers = ['Date', 'Description', 'Amount', 'Category', 'Budget Type', 'Payment Mode', 'Notes'];
+    const headers = [
+      'Date',
+      'Description',
+      'Amount',
+      'Category',
+      'Budget Type',
+      'Payment Mode',
+      'Notes',
+      'Merchant',
+      'Source',
+      'Raw SMS',
+    ];
     const rows = expenses.map(e => [
       e.date,
       `"${e.description}"`,
@@ -97,6 +108,9 @@ export const storageService = {
       catMap.get(e.categoryId)?.budgetType ?? '',
       pmMap.get(e.paymentModeId)?.name ?? e.paymentModeId,
       `"${e.notes ?? ''}"`,
+      `"${e.merchant ?? ''}"`,
+      e.source ?? '',
+      `"${(e.rawSms ?? '').replace(/"/g, '""')}"`,
     ]);
     
     return [headers.join(','), ...rows.map(r => r.join(','))].join('\n');

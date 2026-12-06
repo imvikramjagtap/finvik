@@ -1,5 +1,7 @@
 // Core data types for FinVik app
 
+export type ExpenseSource = 'manual' | 'sms';
+
 export interface Expense {
   id: string;
   date: string;
@@ -9,6 +11,12 @@ export interface Expense {
   paymentModeId: string;
   notes?: string;
   createdAt: string;
+  /** Optional merchant / payee from Smart Entry */
+  merchant?: string;
+  /** How the expense was created; older records omit this */
+  source?: ExpenseSource;
+  /** Original pasted SMS when saved via Smart Entry (local only) */
+  rawSms?: string;
 }
 
 export interface Category {
