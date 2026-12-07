@@ -125,6 +125,9 @@ describe('OnDeviceAiSection', () => {
     });
 
     expect(await screen.findByText(/^ready$/i)).toBeInTheDocument();
+    expect(screen.getByTestId('ai-category-stats')).toHaveTextContent(
+      /suggestions accepted:\s*0 of 0/i
+    );
     await user.click(screen.getByRole('button', { name: /remove model/i }));
     await flushEffects();
     expect(remove).toHaveBeenCalled();

@@ -182,6 +182,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
     localStorage.removeItem('myfintech_onboarded');
     localStorage.removeItem('myfintech_private_mode');
     localStorage.removeItem('myfintech_on_device_ai');
+    localStorage.removeItem('myfintech_expense_embeddings');
+    localStorage.removeItem('myfintech_ai_category_stats');
     void import('@/lib/ai/client')
       .then(m => m.shutdownOnDeviceAi())
       .catch(() => undefined)

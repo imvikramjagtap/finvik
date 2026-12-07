@@ -79,4 +79,34 @@ describe('QuickAddExpense smart entry', () => {
     expect(screen.queryByDisplayValue('450')).toBeNull();
     expect(screen.getAllByText(/••••/).length).toBeGreaterThanOrEqual(2);
   });
+
+  it('with AI off, keyword SMS prefills category immediately without Suggested UI', async () => {
+    localStorage.removeItem('myfintech_on_device_ai');
+    const user = userEvent.setup();
+    render(<QuickAddExpense />);
+
+    const swiggySms =
+      'HDFC Bank: Rs.320.00 debited from a/c XX4321 on 05-12-26 to VPA swiggy@okhdfcbank. Avl bal Rs.25,430.12';
+    await openPasteAndFill(user, swiggySms);
+
+    // Sync path: category is present as soon as the review step mounts (no 320ms AI wait).
+    expect(screen.getByText(/review & edit before saving/i)).toBeTruthy();
+    expect(screen.getByDisplayValue(/dining out/i)).toBeTruthy();
+    expect(screen.queryByText(/^suggested$/i)).toBeNull();
+  });
+
+  it('with AI off, manual category step does not preselect or show Suggested', async () => {
+    localStorage.removeItem('myfintech_on_device_ai');
+    const user = userEvent.setup();
+    render(<QuickAddExpense />);
+
+    await user.type(screen.getByPlaceholderText(/0/), '100');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.type(screen.getByPlaceholderText(/e\.g\. groceries/i), 'Swiggy lunch');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+
+    expect(await screen.findByText(/which category does it fit/i)).toBeTruthy();
+    expect(screen.queryByText(/^suggested$/i)).toBeNull();
+    expect(document.querySelector('.bg-violet-600')).toBeNull();
+  });
 });
