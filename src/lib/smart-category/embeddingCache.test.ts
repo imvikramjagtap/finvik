@@ -7,11 +7,13 @@ import {
   __embeddingCodec,
   clearEmbeddingCache,
   decodeExpenseVector,
+  decodeMerchantVector,
   getCachedExpenseVector,
   readEmbeddingCache,
   seedCacheKey,
   setCachedExpenseVectors,
   setCachedSeedVectors,
+  setCachedMerchantVectors,
   getCachedSeedVector,
 } from './embeddingCache';
 import { clearOnDeviceAiCaches } from '@/lib/ai/cache';
@@ -59,12 +61,37 @@ describe('embeddingCache', () => {
         revision: 'not-the-current-revision',
         expenses: payload.expenses,
         seeds: {},
+        merchants: {},
       })
     );
 
     const next = readEmbeddingCache();
     expect(next.revision).toBe(assetManifest.revision);
     expect(next.expenses).toEqual({});
+    expect(localStorage.getItem(EMBEDDING_CACHE_KEY)).toBeNull();
+  });
+
+  it('stores merchant embeddings in the same cache payload', () => {
+    setCachedMerchantVectors({ zomato: [0.5, 0.5, 0] });
+    const cache = readEmbeddingCache();
+    expect(cache.format).toBe(EMBEDDING_CACHE_FORMAT);
+    expect(decodeMerchantVector(cache, 'zomato')).toHaveLength(3);
+  });
+
+  it('invalidates format-2 payloads missing merchants', () => {
+    localStorage.setItem(
+      EMBEDDING_CACHE_KEY,
+      JSON.stringify({
+        format: 2,
+        revision: assetManifest.revision,
+        expenses: { exp1: __embeddingCodec.float32ToBase64([1, 0, 0]) },
+        seeds: {},
+      })
+    );
+    const next = readEmbeddingCache();
+    expect(next.format).toBe(EMBEDDING_CACHE_FORMAT);
+    expect(next.expenses).toEqual({});
+    expect(next.merchants).toEqual({});
     expect(localStorage.getItem(EMBEDDING_CACHE_KEY)).toBeNull();
   });
 

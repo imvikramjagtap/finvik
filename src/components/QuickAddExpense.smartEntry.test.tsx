@@ -109,4 +109,63 @@ describe('QuickAddExpense smart entry', () => {
     expect(screen.queryByText(/^suggested$/i)).toBeNull();
     expect(document.querySelector('.bg-violet-600')).toBeNull();
   });
+
+  it('parity: AI off SMS review shows Auto merchant without Suggested and keeps amount', async () => {
+    localStorage.removeItem('myfintech_on_device_ai');
+    useAppStore.setState({
+      expenses: [
+        {
+          id: 'e1',
+          date: '2026-11-01',
+          description: 'Zomato',
+          amount: 200,
+          categoryId: 'cat_6',
+          paymentModeId: 'pm_1',
+          createdAt: '2026-11-01T10:00:00.000Z',
+          merchant: 'Zomato',
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<QuickAddExpense />);
+
+    const sms =
+      'HDFC Bank: Rs.350.00 debited from a/c XX7788 on 05-12-26 to VPA zomato@oksbi via UPI. Avl bal Rs.1,200.00';
+    await openPasteAndFill(user, sms);
+
+    await waitFor(() => {
+      expect(screen.getByText(/review & edit before saving/i)).toBeTruthy();
+    });
+
+    expect(screen.getByDisplayValue('350')).toBeTruthy();
+    expect(screen.queryByText(/^suggested$/i)).toBeNull();
+    expect(screen.getByText(/auto-filled/i)).toBeTruthy();
+  });
+
+  it('parity: AI off description edit does not change the saved merchant', async () => {
+    localStorage.removeItem('myfintech_on_device_ai');
+    const user = userEvent.setup();
+    render(<QuickAddExpense />);
+
+    const swiggySms =
+      'HDFC Bank: Rs.320.00 debited from a/c XX4321 on 05-12-26 to VPA swiggy@okhdfcbank. Avl bal Rs.25,430.12';
+    await openPasteAndFill(user, swiggySms);
+    await waitFor(() => {
+      expect(screen.getByText(/review & edit before saving/i)).toBeTruthy();
+    });
+    expect(screen.getByDisplayValue(/dining out/i)).toBeTruthy();
+
+    const desc = screen.getByDisplayValue(/swiggy@okhdfcbank/i);
+    await user.clear(desc);
+    await user.type(desc, 'Edited coffee run');
+
+    await user.click(screen.getByRole('button', { name: /save expense/i }));
+
+    await waitFor(() => {
+      const saved = useAppStore.getState().expenses[0];
+      expect(saved?.description).toBe('Edited coffee run');
+      expect(saved?.merchant?.toLowerCase()).toContain('swiggy@okhdfcbank');
+      expect(saved?.amount).toBe(320);
+    });
+  });
 });
