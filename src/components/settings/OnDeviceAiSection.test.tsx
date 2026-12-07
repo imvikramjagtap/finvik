@@ -103,16 +103,31 @@ describe('OnDeviceAiSection', () => {
         state: 'downloading',
         progress: 55,
         loaded: 10_000_000,
-        total: 20_000_000,
+        total: 52_316_416,
       });
     });
 
     expect(await screen.findByText(/downloading model/i)).toBeInTheDocument();
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '55');
+    expect(screen.getByText(/9\.5 MB \/ 49\.9 MB/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /cancel/i }));
     await flushEffects();
     expect(cancel).toHaveBeenCalled();
+  });
+
+  it('shows preparing state without a misleading 100% after bytes arrive', async () => {
+    const user = userEvent.setup();
+    render(<OnDeviceAiSection />);
+    await user.click(screen.getByRole('switch', { name: /use on-device ai/i }));
+    await waitFor(() => expect(statusListener).toBeTruthy());
+    await act(async () => {
+      statusListener?.({ state: 'loading' });
+    });
+
+    expect(await screen.findByText(/preparing model/i)).toBeInTheDocument();
+    expect(screen.queryByText(/100%/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /cancel/i })).toBeInTheDocument();
   });
 
   it('shows ready state and remove action', async () => {

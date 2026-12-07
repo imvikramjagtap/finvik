@@ -96,7 +96,7 @@ export default function OnDeviceAiSection() {
     try {
       const active = clientRef.current;
       if (active) {
-        if (status.state === 'downloading') await active.cancel();
+        if (status.state === 'downloading' || status.state === 'loading') await active.cancel();
         else await active.remove();
       } else {
         setOnDeviceAiEnabled(false);
@@ -216,6 +216,32 @@ export default function OnDeviceAiSection() {
                 className="h-full bg-gradient-to-r from-violet-600 to-cyan-600 transition-[width] duration-200"
                 style={{ width: `${Math.min(100, Math.max(0, status.progress))}%` }}
               />
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleCancel()}
+              className="inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-xl border border-app-border text-sm font-medium text-app-fg hover:bg-app-muted transition-colors"
+            >
+              <X className="w-4 h-4" />
+              Cancel
+            </button>
+          </div>
+        )}
+
+        {status.state === 'loading' && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-3 text-sm text-app-fg">
+              <span className="inline-flex items-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin text-violet-400" />
+                Preparing model…
+              </span>
+            </div>
+            <div
+              className="h-2 rounded-full bg-app-muted overflow-hidden"
+              role="progressbar"
+              aria-valuetext="Preparing model"
+            >
+              <div className="h-full w-1/3 bg-gradient-to-r from-violet-600 to-cyan-600 animate-pulse" />
             </div>
             <button
               type="button"
