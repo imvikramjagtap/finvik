@@ -125,7 +125,6 @@ export class AskFinvikClient {
     this.setStatus({ state: 'error', message });
   }
 
-  /** Tear down a dead engine and reload from Cache Storage when the model is still cached. */
   async recoverEngine(): Promise<void> {
     this.enablePromise = null;
     this.deviceMayBeStale = false;
