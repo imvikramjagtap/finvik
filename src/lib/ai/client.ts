@@ -1,4 +1,5 @@
 import { clearOnDeviceAiCaches } from './cache';
+import { getAdvertisedDownloadBytes, prefetchRequiredAiAssets } from './prefetch';
 import { getOnDeviceAiEnabled, setOnDeviceAiEnabled } from './preference';
 import { getAiUnsupportedReason } from './support';
 import type { AiStatus, AiWorkerRequest, AiWorkerResponse } from './types';
@@ -18,6 +19,7 @@ export class OnDeviceAiClient {
   private worker: Worker | null = null;
   private pending = new Map<string, Pending>();
   private enablePromise: Promise<void> | null = null;
+  private abort: AbortController | null = null;
 
   getStatus(): AiStatus {
     return this.status;
@@ -70,26 +72,19 @@ export class OnDeviceAiClient {
   private request<T>(message: AiWorkerRequest): Promise<T> {
     const worker = this.ensureWorker();
     return new Promise<T>((resolve, reject) => {
-      this.pending.set(message.id, {
-        resolve: resolve as (value: unknown) => void,
+      const pending: Pending = {
+        resolve: value => resolve(value as T),
         reject,
-      });
+      };
+      this.pending.set(message.id, pending);
       worker.postMessage(message);
     });
   }
 
   private handleWorkerMessage(msg: AiWorkerResponse): void {
-    if (msg.type === 'progress') {
-      if (this.status.state === 'downloading' || this.status.state === 'off') {
-        this.setStatus({
-          state: 'downloading',
-          progress: msg.progress,
-          loaded: msg.loaded,
-          total: msg.total,
-        });
-      }
-      return;
-    }
+    // Download progress is driven by prefetch against the manifest.
+    // Ignore worker file progress so a single ONNX file cannot jump the bar to 100%.
+    if (msg.type === 'progress') return;
 
     const pending = this.pending.get(msg.id);
     if (!pending) return;
@@ -128,20 +123,38 @@ export class OnDeviceAiClient {
     if (this.enablePromise) return this.enablePromise;
 
     setOnDeviceAiEnabled(true);
-    this.setStatus({ state: 'downloading', progress: 0, loaded: 0, total: 0 });
+    const total = getAdvertisedDownloadBytes();
+    this.setStatus({ state: 'downloading', progress: 0, loaded: 0, total });
+
+    const abort = new AbortController();
+    this.abort = abort;
 
     this.enablePromise = (async () => {
       try {
+        await prefetchRequiredAiAssets(progress => {
+          if (this.status.state === 'off') return;
+          this.setStatus({
+            state: 'downloading',
+            progress: progress.progress,
+            loaded: progress.loaded,
+            total: progress.total || total,
+          });
+        }, abort.signal);
+
+        if (abort.signal.aborted || this.status.state === 'off') return;
+
+        this.setStatus({ state: 'loading' });
         await this.request<'webgpu' | 'wasm'>({ id: createId(), type: 'init' });
-        if (this.status.state === 'off') return;
+        if (abort.signal.aborted || this.status.state !== 'loading') return;
         this.setStatus({ state: 'ready' });
       } catch (err) {
-        if (this.status.state === 'off') return;
+        if (abort.signal.aborted || this.status.state === 'off' || this.status.state === 'ready') return;
         const message = err instanceof Error ? err.message : String(err);
         setOnDeviceAiEnabled(false);
         this.setStatus({ state: 'error', message });
         this.teardownWorker();
       } finally {
+        if (this.abort === abort) this.abort = null;
         this.enablePromise = null;
       }
     })();
@@ -151,6 +164,8 @@ export class OnDeviceAiClient {
 
   async cancel(): Promise<void> {
     this.enablePromise = null;
+    this.abort?.abort();
+    this.abort = null;
     this.rejectAll('Cancelled');
     this.teardownWorker();
     await clearOnDeviceAiCaches();
@@ -160,6 +175,8 @@ export class OnDeviceAiClient {
 
   async remove(): Promise<void> {
     this.enablePromise = null;
+    this.abort?.abort();
+    this.abort = null;
     this.rejectAll('Removed');
     try {
       if (this.worker) {

@@ -6,6 +6,20 @@ import { VitePWA } from 'vite-plugin-pwa'
 import path from 'path'
 
 export default defineConfig({
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'webllm',
+              test: /node_modules[\\/]@mlc-ai[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -26,12 +40,13 @@ export default defineConfig({
       includeAssets: ['favicon.svg', 'pwa-192x192.png', 'pwa-512x512.png'],
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,webmanifest}'],
-        // Keep OCR + on-device AI out of the main precache; cache after first use.
+        // Keep OCR + on-device AI + WebLLM out of the main precache; cache after first use.
         globIgnores: [
           '**/tesseract/**',
           '**/models/**',
           '**/onnx/**',
           '**/worker-*.js',
+          '**/webllm*.js',
           '**/ort-wasm*.wasm',
         ],
         navigateFallbackDenylist: [/^\/tesseract\//, /^\/models\//, /^\/onnx\//],
@@ -59,6 +74,20 @@ export default defineConfig({
               rangeRequests: true,
               expiration: {
                 maxEntries: 40,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          {
+            urlPattern: ({ url }) => /webllm/i.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'ask-finvik',
+              expiration: {
+                maxEntries: 8,
                 maxAgeSeconds: 60 * 60 * 24 * 365,
               },
               cacheableResponse: {

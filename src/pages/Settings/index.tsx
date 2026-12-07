@@ -9,10 +9,12 @@ import { useMoney } from '@/hooks/useMoney';
 import { storageService } from '@/lib/storage';
 import {
   Plus, Trash2, Edit2, Check, X, Download, Upload,
-  DollarSign, CreditCard, Tag, AlertTriangle, Sun, Moon, HelpCircle, ChevronRight, Palette
+  DollarSign, CreditCard, Tag, AlertTriangle, Sun, Moon, HelpCircle, ChevronRight, Palette,
+  MessageSquareText
 } from 'lucide-react';
 import type { Category, PaymentMode } from '@/types';
 import OnDeviceAiSection from '@/components/settings/OnDeviceAiSection';
+import AskFinvikSection from '@/components/settings/AskFinvikSection';
 
 const settingsSchema = z.object({
   monthlySalary: z.number().min(1, 'Salary must be positive'),
@@ -213,6 +215,18 @@ export default function Settings() {
             </span>
             <ChevronRight className="w-4 h-4 text-[hsl(215,20%,45%)]" />
           </Link>
+
+          <Link
+            id="driver-settings-ask"
+            to="/ask"
+            className="flex items-center justify-between w-full min-h-11 px-3 py-2.5 rounded-xl bg-app-muted border border-app-border text-sm font-medium text-app-fg hover:opacity-90 transition-colors"
+          >
+            <span className="flex items-center gap-3">
+              <MessageSquareText className="w-4 h-4 text-cyan-400" />
+              <span>Ask finvik</span>
+            </span>
+            <ChevronRight className="w-4 h-4 text-[hsl(215,20%,45%)]" />
+          </Link>
         </div>
       </div>
 
@@ -378,6 +392,7 @@ export default function Settings() {
       </div>
 
       <OnDeviceAiSection />
+      <AskFinvikSection />
 
       <div className={cardCls}>
         <SectionHeader icon={Download} title="Data Management" description="Export or import your financial data" />

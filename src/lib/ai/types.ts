@@ -1,8 +1,15 @@
-export type AiStatusState = 'off' | 'downloading' | 'ready' | 'error' | 'unsupported';
+export type AiStatusState =
+  | 'off'
+  | 'downloading'
+  | 'loading'
+  | 'ready'
+  | 'error'
+  | 'unsupported';
 
 export type AiStatus =
   | { state: 'off' }
   | { state: 'downloading'; progress: number; loaded: number; total: number }
+  | { state: 'loading' }
   | { state: 'ready' }
   | { state: 'error'; message: string }
   | { state: 'unsupported'; message: string };

@@ -8,10 +8,11 @@ describe('resetData clears AI category local keys', () => {
     vi.resetModules();
   });
 
-  it('removes embedding cache and suggestion stats before shutdown', async () => {
+  it('removes embedding cache, ask key, and suggestion stats before shutdown', async () => {
     localStorage.setItem(EMBEDDING_CACHE_KEY, '{"format":2}');
     localStorage.setItem(AI_CATEGORY_STATS_KEY, '{"accepted":1,"shown":2}');
     localStorage.setItem('myfintech_on_device_ai', 'true');
+    localStorage.setItem('myfintech_ask_finvik', 'true');
 
     const reload = vi.fn();
     Object.defineProperty(window, 'location', {
@@ -19,9 +20,10 @@ describe('resetData clears AI category local keys', () => {
       value: { ...window.location, reload },
     });
 
-    vi.doMock('@/lib/ai/client', () => ({
-      shutdownOnDeviceAi: vi.fn(async () => undefined),
-    }));
+    const shutdownOnDeviceAi = vi.fn(async () => undefined);
+    const shutdownAskFinvik = vi.fn(async () => undefined);
+    vi.doMock('@/lib/ai/client', () => ({ shutdownOnDeviceAi }));
+    vi.doMock('@/lib/ask/client', () => ({ shutdownAskFinvik }));
 
     const { useAppStore } = await import('./useAppStore');
     useAppStore.getState().resetData();
@@ -29,5 +31,6 @@ describe('resetData clears AI category local keys', () => {
     expect(localStorage.getItem(EMBEDDING_CACHE_KEY)).toBeNull();
     expect(localStorage.getItem(AI_CATEGORY_STATS_KEY)).toBeNull();
     expect(localStorage.getItem('myfintech_on_device_ai')).toBeNull();
+    expect(localStorage.getItem('myfintech_ask_finvik')).toBeNull();
   });
 });
