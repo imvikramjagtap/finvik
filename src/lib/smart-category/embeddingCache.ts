@@ -2,14 +2,17 @@ import assetManifest from '@/lib/ai/asset-manifest.json';
 
 /** Versioned localStorage key; payload includes model revision for invalidation. */
 export const EMBEDDING_CACHE_KEY = 'myfintech_expense_embeddings';
-export const EMBEDDING_CACHE_FORMAT = 1;
+/** Bumped when seed keying changed to id+name. */
+export const EMBEDDING_CACHE_FORMAT = 2;
+/** Cap cached / embedded history so localStorage stays usable for real app data. */
+export const MAX_CACHED_EXPENSES = 400;
 
 export type EmbeddingCachePayload = {
   format: number;
   revision: string;
   /** expenseId → base64-encoded Float32 little-endian vector */
   expenses: Record<string, string>;
-  /** categoryId → base64 prototype (mean of name + seed phrases) */
+  /** `${categoryId}::${name}` → base64 prototype */
   seeds: Record<string, string>;
 };
 
@@ -33,6 +36,10 @@ function base64ToFloat32(encoded: string): number[] {
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   const view = new Float32Array(bytes.buffer);
   return Array.from(view);
+}
+
+export function seedCacheKey(categoryId: string, name: string): string {
+  return `${categoryId}::${name}`;
 }
 
 function emptyPayload(): EmbeddingCachePayload {
@@ -89,8 +96,10 @@ export function clearEmbeddingCache(): void {
   }
 }
 
-export function getCachedExpenseVector(expenseId: string): number[] | null {
-  const cache = readEmbeddingCache();
+export function decodeExpenseVector(
+  cache: EmbeddingCachePayload,
+  expenseId: string
+): number[] | null {
   const encoded = cache.expenses[expenseId];
   if (!encoded) return null;
   try {
@@ -98,6 +107,28 @@ export function getCachedExpenseVector(expenseId: string): number[] | null {
   } catch {
     return null;
   }
+}
+
+export function decodeSeedVector(cache: EmbeddingCachePayload, key: string): number[] | null {
+  const encoded = cache.seeds[key];
+  if (!encoded) return null;
+  try {
+    return base64ToFloat32(encoded);
+  } catch {
+    return null;
+  }
+}
+
+/** @deprecated Prefer decodeExpenseVector with a single readEmbeddingCache() call. */
+export function getCachedExpenseVector(expenseId: string): number[] | null {
+  return decodeExpenseVector(readEmbeddingCache(), expenseId);
+}
+
+/** @deprecated Prefer decodeSeedVector with a single readEmbeddingCache() call. */
+export function getCachedSeedVector(categoryId: string, name?: string): number[] | null {
+  const cache = readEmbeddingCache();
+  if (name != null) return decodeSeedVector(cache, seedCacheKey(categoryId, name));
+  return decodeSeedVector(cache, categoryId);
 }
 
 export function setCachedExpenseVectors(entries: Record<string, number[]>): void {
@@ -109,22 +140,11 @@ export function setCachedExpenseVectors(entries: Record<string, number[]>): void
   writeEmbeddingCache(cache);
 }
 
-export function getCachedSeedVector(categoryId: string): number[] | null {
-  const cache = readEmbeddingCache();
-  const encoded = cache.seeds[categoryId];
-  if (!encoded) return null;
-  try {
-    return base64ToFloat32(encoded);
-  } catch {
-    return null;
-  }
-}
-
 export function setCachedSeedVectors(entries: Record<string, number[]>): void {
   if (Object.keys(entries).length === 0) return;
   const cache = readEmbeddingCache();
-  for (const [id, vector] of Object.entries(entries)) {
-    cache.seeds[id] = float32ToBase64(vector);
+  for (const [key, vector] of Object.entries(entries)) {
+    cache.seeds[key] = float32ToBase64(vector);
   }
   writeEmbeddingCache(cache);
 }
@@ -139,6 +159,31 @@ export function pruneExpenseEmbeddings(validIds: Set<string>): void {
     }
   }
   if (changed) writeEmbeddingCache(cache);
+}
+
+export function pruneCacheInPlace(
+  cache: EmbeddingCachePayload,
+  validExpenseIds: Set<string>,
+  validSeedKeys: Set<string>
+): boolean {
+  let changed = false;
+  for (const id of Object.keys(cache.expenses)) {
+    if (!validExpenseIds.has(id)) {
+      delete cache.expenses[id];
+      changed = true;
+    }
+  }
+  for (const key of Object.keys(cache.seeds)) {
+    if (!validSeedKeys.has(key)) {
+      delete cache.seeds[key];
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+export function encodeVector(vector: number[]): string {
+  return float32ToBase64(vector);
 }
 
 /** Test helper: encode without touching localStorage. */

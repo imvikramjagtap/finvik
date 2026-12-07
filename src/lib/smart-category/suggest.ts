@@ -7,11 +7,14 @@ import {
   type CategorySuggestion,
 } from '@/lib/smart-entry/suggestCategory';
 import {
-  getCachedExpenseVector,
-  getCachedSeedVector,
-  pruneExpenseEmbeddings,
-  setCachedExpenseVectors,
-  setCachedSeedVectors,
+  MAX_CACHED_EXPENSES,
+  decodeExpenseVector,
+  decodeSeedVector,
+  encodeVector,
+  pruneCacheInPlace,
+  readEmbeddingCache,
+  seedCacheKey,
+  writeEmbeddingCache,
 } from './embeddingCache';
 import { seedTextsForCategory } from './seeds';
 import { l2Normalize, meanVector } from './similarity';
@@ -40,6 +43,8 @@ export interface SuggestSmartCategoryOptions {
   minConfidence?: number;
   seedMinConfidence?: number;
   signal?: AbortSignal;
+  /** Override history window (defaults to MAX_CACHED_EXPENSES). */
+  maxHistory?: number;
 }
 
 function ruleToSmart(rule: CategorySuggestion): SmartCategorySuggestion {
@@ -101,33 +106,36 @@ async function embedBatched(
 async function ensureExpenseEmbeddings(
   expenses: Expense[],
   embed: EmbedFn,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  maxHistory: number = MAX_CACHED_EXPENSES
 ): Promise<Map<string, number[]>> {
-  const validIds = new Set(expenses.map(e => e.id));
-  pruneExpenseEmbeddings(validIds);
+  const capped = expenses.slice(0, maxHistory);
+  const validIds = new Set(capped.map(e => e.id));
+  const cache = readEmbeddingCache();
+  pruneCacheInPlace(cache, validIds, new Set(Object.keys(cache.seeds)));
 
   const result = new Map<string, number[]>();
   const missing: Expense[] = [];
 
-  for (const exp of expenses) {
-    const cached = getCachedExpenseVector(exp.id);
+  for (const exp of capped) {
+    const cached = decodeExpenseVector(cache, exp.id);
     if (cached) result.set(exp.id, cached);
     else missing.push(exp);
   }
 
-  if (missing.length === 0) return result;
-
-  const texts = missing.map(expenseText);
-  const vectors = await embedBatched(texts, embed, signal);
-  const toStore: Record<string, number[]> = {};
-  for (let i = 0; i < missing.length; i++) {
-    const exp = missing[i]!;
-    const vector = vectors[i];
-    if (!vector) continue;
-    result.set(exp.id, vector);
-    toStore[exp.id] = vector;
+  if (missing.length > 0) {
+    const texts = missing.map(expenseText);
+    const vectors = await embedBatched(texts, embed, signal);
+    for (let i = 0; i < missing.length; i++) {
+      const exp = missing[i]!;
+      const vector = vectors[i];
+      if (!vector) continue;
+      result.set(exp.id, vector);
+      cache.expenses[exp.id] = encodeVector(vector);
+    }
   }
-  setCachedExpenseVectors(toStore);
+
+  writeEmbeddingCache(cache);
   return result;
 }
 
@@ -136,28 +144,32 @@ async function ensureSeedEmbeddings(
   embed: EmbedFn,
   signal?: AbortSignal
 ): Promise<Map<string, number[]>> {
+  const cache = readEmbeddingCache();
+  const validSeedKeys = new Set(categories.map(c => seedCacheKey(c.id, c.name)));
+  pruneCacheInPlace(cache, new Set(Object.keys(cache.expenses)), validSeedKeys);
+
   const result = new Map<string, number[]>();
   const missing: Category[] = [];
 
   for (const cat of categories) {
-    const cached = getCachedSeedVector(cat.id);
+    const key = seedCacheKey(cat.id, cat.name);
+    const cached = decodeSeedVector(cache, key);
     if (cached) result.set(cat.id, cached);
     else missing.push(cat);
   }
 
-  if (missing.length === 0) return result;
-
-  const toStore: Record<string, number[]> = {};
   for (const cat of missing) {
     throwIfAborted(signal);
+    const key = seedCacheKey(cat.id, cat.name);
     const phrases = seedTextsForCategory(cat.name);
     const vectors = await embedBatched(phrases, embed, signal);
     const prototype = l2Normalize(meanVector(vectors));
     result.set(cat.id, prototype);
-    toStore[cat.id] = prototype;
+    cache.seeds[key] = encodeVector(prototype);
     await yieldToUi();
   }
-  setCachedSeedVectors(toStore);
+
+  writeEmbeddingCache(cache);
   return result;
 }
 
@@ -171,8 +183,15 @@ async function suggestFromEmbeddings(
   const [queryVec] = await embedBatched([text], embed, options.signal);
   if (!queryVec) return null;
 
-  const expenseVectors = await ensureExpenseEmbeddings(expenses, embed, options.signal);
-  const neighbors = expenses
+  const maxHistory = options.maxHistory ?? MAX_CACHED_EXPENSES;
+  const capped = expenses.slice(0, maxHistory);
+  const expenseVectors = await ensureExpenseEmbeddings(
+    capped,
+    embed,
+    options.signal,
+    maxHistory
+  );
+  const neighbors = capped
     .map(exp => {
       const vector = expenseVectors.get(exp.id);
       if (!vector) return null;

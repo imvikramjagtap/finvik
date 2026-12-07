@@ -4,7 +4,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { cn } from '@/lib/utils';
 import { toLocalDateString, localDateDaysAgo } from '@/lib/date';
 import { useMoney } from '@/hooks/useMoney';
-import { parseTransactionSms, suggestPaymentMode } from '@/lib/smart-entry';
+import { parseTransactionSms, suggestCategory, suggestPaymentMode } from '@/lib/smart-entry';
 import type { ParsedReceipt } from '@/lib/smart-entry';
 import type { ExpenseSource } from '@/types';
 import { PasteSmsPanel } from '@/components/smart-entry/PasteSmsPanel';
@@ -67,8 +67,12 @@ export function QuickAddExpense() {
   const [categorySuggestion, setCategorySuggestion] = useState<SmartCategorySuggestion | null>(null);
   const [categoryTouched, setCategoryTouched] = useState(false);
   const categoryTouchedRef = useRef(false);
-  const aiSuggestionTrackedRef = useRef(false);
+  /** Category id we auto-selected (rules or AI); cleared when suggestion goes away. */
+  const autoPickedCategoryIdRef = useRef<string | null>(null);
+  /** AI suggestion was shown this draft; stats recorded only on save. */
+  const aiPresentedRef = useRef(false);
   const categorySuggestReq = useRef(0);
+  const categorySuggestAbort = useRef<AbortController | null>(null);
 
   const recentDescriptions = useMemo(() => {
     const unique = new Set<string>();
@@ -114,42 +118,73 @@ export function QuickAddExpense() {
   }, [categoryTouched]);
 
   useEffect(() => {
+    // AI path only. Keyword/history stay sync via suggestCategory (applySmartDraft / AI-off).
     if (smartPanel) return;
+    if (!getOnDeviceAiEnabled()) return;
     if (currentStep !== 'CATEGORY' && !(fromSmartEntry && currentStep === 'DATE_NOTES')) {
       return;
     }
 
     const reqId = ++categorySuggestReq.current;
+    categorySuggestAbort.current?.abort();
+    const abort = new AbortController();
+    categorySuggestAbort.current = abort;
+
+    const clearStaleAutoPick = () => {
+      setCategorySuggestion(null);
+      if (!categoryTouchedRef.current && autoPickedCategoryIdRef.current) {
+        setSelectedCategoryId(prev =>
+          prev === autoPickedCategoryIdRef.current ? '' : prev
+        );
+        autoPickedCategoryIdRef.current = null;
+      }
+    };
+
     const handle = window.setTimeout(() => {
       void (async () => {
         if (!suggestionQuery) {
-          if (categorySuggestReq.current === reqId) setCategorySuggestion(null);
+          if (categorySuggestReq.current !== reqId) return;
+          clearStaleAutoPick();
           return;
         }
+
         const aiReady = await isOnDeviceAiReady();
+        if (!aiReady || abort.signal.aborted || categorySuggestReq.current !== reqId) return;
+
         try {
           const result = await suggestSmartCategory(suggestionQuery, categories, expenses, {
-            aiReady,
+            aiReady: true,
+            signal: abort.signal,
           });
-          if (categorySuggestReq.current !== reqId) return;
-          setCategorySuggestion(result.categoryId ? result : null);
-          if (result.categoryId && !categoryTouchedRef.current) {
+          if (abort.signal.aborted || categorySuggestReq.current !== reqId) return;
+
+          if (!result.fromAi || !result.categoryId) {
+            clearStaleAutoPick();
+            return;
+          }
+
+          setCategorySuggestion(result);
+          aiPresentedRef.current = true;
+
+          if (!categoryTouchedRef.current) {
             setSelectedCategoryId(result.categoryId);
+            autoPickedCategoryIdRef.current = result.categoryId;
             if (fromSmartEntry) {
               setAutoFields(prev => new Set([...prev, 'category']));
             }
           }
-          if (result.fromAi && result.categoryId && !aiSuggestionTrackedRef.current) {
-            recordAiSuggestionShown();
-            aiSuggestionTrackedRef.current = true;
-          }
-        } catch {
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') return;
           if (categorySuggestReq.current !== reqId) return;
         }
       })();
     }, 320);
 
-    return () => window.clearTimeout(handle);
+    return () => {
+      window.clearTimeout(handle);
+      categorySuggestReq.current += 1;
+      abort.abort();
+    };
   }, [suggestionQuery, categories, expenses, currentStep, smartPanel, fromSmartEntry]);
 
   const stepIndex = STEPS.indexOf(currentStep);
@@ -187,6 +222,10 @@ export function QuickAddExpense() {
 
   const handleNext = () => {
     if (!validateStep(currentStep)) return;
+    if (currentStep === 'CATEGORY') {
+      setCategoryTouched(true);
+      categoryTouchedRef.current = true;
+    }
     const nextIdx = stepIndex + 1;
     if (nextIdx < STEPS.length) {
       setDirection('next');
@@ -229,7 +268,9 @@ export function QuickAddExpense() {
     setCategorySuggestion(null);
     setCategoryTouched(false);
     categoryTouchedRef.current = false;
-    aiSuggestionTrackedRef.current = false;
+    autoPickedCategoryIdRef.current = null;
+    aiPresentedRef.current = false;
+    categorySuggestAbort.current?.abort();
     categorySuggestReq.current += 1;
   };
 
@@ -266,11 +307,19 @@ export function QuickAddExpense() {
       auto.push('date');
     }
 
-    setSelectedCategoryId('');
     setCategoryTouched(false);
     categoryTouchedRef.current = false;
     setCategorySuggestion(null);
-    aiSuggestionTrackedRef.current = false;
+    autoPickedCategoryIdRef.current = null;
+    aiPresentedRef.current = false;
+
+    const cat = suggestCategory(draft.merchant, categories, expenses);
+    if (cat.categoryId) {
+      setSelectedCategoryId(cat.categoryId);
+      auto.push('category');
+    } else {
+      setSelectedCategoryId('');
+    }
 
     const pmId = suggestPaymentMode(draft.paymentMode, paymentModes);
     if (pmId) {
@@ -355,7 +404,8 @@ export function QuickAddExpense() {
 
     setIsSaving(true);
     try {
-      if (aiSuggestionTrackedRef.current && categorySuggestion?.fromAi && categorySuggestion.categoryId) {
+      if (aiPresentedRef.current && categorySuggestion?.fromAi && categorySuggestion.categoryId) {
+        recordAiSuggestionShown();
         recordAiSuggestionOutcome(selectedCategoryId === categorySuggestion.categoryId);
       }
 
@@ -536,7 +586,9 @@ export function QuickAddExpense() {
                           setDescription(item);
                           setCategoryTouched(false);
                           categoryTouchedRef.current = false;
-                          aiSuggestionTrackedRef.current = false;
+                          autoPickedCategoryIdRef.current = null;
+                          aiPresentedRef.current = false;
+                          setCategorySuggestion(null);
                           const prevTx = expenses.find(
                             e => e.description.trim().toLowerCase() === item.trim().toLowerCase()
                           );
@@ -544,6 +596,7 @@ export function QuickAddExpense() {
                             setSelectedCategoryId(prevTx.categoryId);
                             setSelectedPaymentModeId(prevTx.paymentModeId);
                             setCategoryTouched(true);
+                            categoryTouchedRef.current = true;
                             setTimeout(() => {
                               setDirection('next');
                               setCurrentStep('DATE_NOTES');
@@ -588,13 +641,16 @@ export function QuickAddExpense() {
                         </p>
                         <div className="flex flex-wrap gap-1.5">
                           {typeCats.map(cat => {
-                            const isSuggested = categorySuggestion?.categoryId === cat.id;
+                            const isAiSuggested =
+                              categorySuggestion?.fromAi === true &&
+                              categorySuggestion.categoryId === cat.id;
                             return (
                               <button
                                 key={cat.id}
                                 type="button"
                                 onClick={() => {
                                   setCategoryTouched(true);
+                                  categoryTouchedRef.current = true;
                                   setSelectedCategoryId(cat.id);
                                   setTimeout(() => {
                                     setDirection('next');
@@ -605,13 +661,13 @@ export function QuickAddExpense() {
                                   'min-h-11 px-3 py-2 rounded-xl text-xs font-semibold transition-all border inline-flex items-center',
                                   selectedCategoryId === cat.id
                                     ? 'bg-violet-600 border-violet-500 text-white shadow-md shadow-violet-500/20'
-                                    : isSuggested
+                                    : isAiSuggested
                                       ? 'bg-violet-500/15 border-violet-500/50 text-app-fg'
                                       : 'bg-app-muted border-app-border text-app-fg hover:border-violet-500/50 hover:bg-app-muted/80'
                                 )}
                               >
                                 {cat.name}
-                                {isSuggested && <SuggestedBadge />}
+                                {isAiSuggested && <SuggestedBadge />}
                               </button>
                             );
                           })}
@@ -715,6 +771,7 @@ export function QuickAddExpense() {
                         value={selectedCategoryId}
                         onChange={e => {
                           setCategoryTouched(true);
+                          categoryTouchedRef.current = true;
                           setSelectedCategoryId(e.target.value);
                           clearAuto('category');
                         }}
@@ -724,7 +781,9 @@ export function QuickAddExpense() {
                         {categories.map(c => (
                           <option key={c.id} value={c.id}>
                             {c.name} ({c.budgetType})
-                            {categorySuggestion?.categoryId === c.id ? ' · Suggested' : ''}
+                            {categorySuggestion?.fromAi && categorySuggestion.categoryId === c.id
+                              ? ' · Suggested'
+                              : ''}
                           </option>
                         ))}
                       </select>

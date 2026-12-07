@@ -1,12 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import assetManifest from '@/lib/ai/asset-manifest.json';
 import {
+  EMBEDDING_CACHE_FORMAT,
   EMBEDDING_CACHE_KEY,
+  MAX_CACHED_EXPENSES,
   __embeddingCodec,
   clearEmbeddingCache,
+  decodeExpenseVector,
   getCachedExpenseVector,
   readEmbeddingCache,
+  seedCacheKey,
   setCachedExpenseVectors,
+  setCachedSeedVectors,
+  getCachedSeedVector,
 } from './embeddingCache';
 import { clearOnDeviceAiCaches } from '@/lib/ai/cache';
 
@@ -27,20 +33,29 @@ describe('embeddingCache', () => {
     original.forEach((v, i) => expect(decoded[i]).toBeCloseTo(v, 5));
   });
 
-  it('stores and reads expense embeddings', () => {
+  it('stores and reads expense embeddings with a single payload parse', () => {
     setCachedExpenseVectors({ exp1: [0.2, 0.3, 0.4] });
-    const got = getCachedExpenseVector('exp1');
+    const cache = readEmbeddingCache();
+    expect(cache.format).toBe(EMBEDDING_CACHE_FORMAT);
+    const got = decodeExpenseVector(cache, 'exp1');
     expect(got).toHaveLength(3);
     expect(got![0]).toBeCloseTo(0.2, 5);
+    expect(MAX_CACHED_EXPENSES).toBe(400);
   });
 
-  it('invalidates when model revision changes', () => {
+  it('keys seed vectors by category id and name', () => {
+    setCachedSeedVectors({ [seedCacheKey('cat_8', 'Shopping')]: [1, 0, 0] });
+    expect(getCachedSeedVector('cat_8', 'Shopping')).toHaveLength(3);
+    expect(getCachedSeedVector('cat_8', 'Retail')).toBeNull();
+  });
+
+  it('invalidates when model revision or format changes', () => {
     setCachedExpenseVectors({ exp1: [1, 0, 0] });
     const payload = readEmbeddingCache();
     localStorage.setItem(
       EMBEDDING_CACHE_KEY,
       JSON.stringify({
-        format: 1,
+        format: EMBEDDING_CACHE_FORMAT,
         revision: 'not-the-current-revision',
         expenses: payload.expenses,
         seeds: {},
@@ -60,6 +75,7 @@ describe('embeddingCache', () => {
     expect(localStorage.getItem(EMBEDDING_CACHE_KEY)).toBeNull();
 
     setCachedExpenseVectors({ exp1: [1, 2, 3] });
+    expect(getCachedExpenseVector('exp1')).toBeTruthy();
     vi.stubGlobal('caches', {
       keys: async () => [],
       delete: async () => true,

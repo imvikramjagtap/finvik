@@ -13,6 +13,7 @@ export { CATEGORY_SEED_PHRASES, seedTextsForCategory } from './seeds';
 export {
   EMBEDDING_CACHE_KEY,
   EMBEDDING_CACHE_FORMAT,
+  MAX_CACHED_EXPENSES,
   clearEmbeddingCache,
   readEmbeddingCache,
   writeEmbeddingCache,
@@ -21,6 +22,9 @@ export {
   getCachedSeedVector,
   setCachedSeedVectors,
   pruneExpenseEmbeddings,
+  seedCacheKey,
+  decodeExpenseVector,
+  decodeSeedVector,
 } from './embeddingCache';
 export {
   AI_CATEGORY_STATS_KEY,
