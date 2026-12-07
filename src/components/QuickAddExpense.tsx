@@ -18,6 +18,7 @@ import {
   suggestSmartCategory,
   type SmartCategorySuggestion,
 } from '@/lib/smart-category';
+import { enrichReceiptMerchant, enrichSmsMerchant } from '@/lib/smart-merchant';
 import { getOnDeviceAiEnabled } from '@/lib/ai/preference';
 
 async function isOnDeviceAiReady(): Promise<boolean> {
@@ -67,7 +68,9 @@ export function QuickAddExpense() {
 
   const [categorySuggestion, setCategorySuggestion] = useState<SmartCategorySuggestion | null>(null);
   const [categoryTouched, setCategoryTouched] = useState(false);
+  const [merchantFromAi, setMerchantFromAi] = useState(false);
   const categoryTouchedRef = useRef(false);
+  const descriptionTouchedRef = useRef(false);
   const selectedCategoryIdRef = useRef('');
   /** AI auto-picked category id; cleared when suggestion goes away. */
   const autoPickedCategoryIdRef = useRef<string | null>(null);
@@ -75,6 +78,8 @@ export function QuickAddExpense() {
   const aiPresentedRef = useRef(false);
   const categorySuggestReq = useRef(0);
   const categorySuggestAbort = useRef<AbortController | null>(null);
+  const merchantEnrichReq = useRef(0);
+  const merchantEnrichAbort = useRef<AbortController | null>(null);
 
   const recentDescriptions = useMemo(() => {
     const unique = new Set<string>();
@@ -122,6 +127,19 @@ export function QuickAddExpense() {
   useEffect(() => {
     selectedCategoryIdRef.current = selectedCategoryId;
   }, [selectedCategoryId]);
+
+  useEffect(() => {
+    return () => {
+      merchantEnrichAbort.current?.abort();
+      merchantEnrichReq.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (fromSmartEntry && currentStep === 'DATE_NOTES') return;
+    merchantEnrichAbort.current?.abort();
+    merchantEnrichReq.current += 1;
+  }, [currentStep, fromSmartEntry, smartPanel]);
 
   useEffect(() => {
     // AI path only. Keyword/history stay sync via suggestCategory (applySmartDraft / AI-off).
@@ -278,11 +296,15 @@ export function QuickAddExpense() {
     setErrorMsg(null);
     setCategorySuggestion(null);
     setCategoryTouched(false);
+    setMerchantFromAi(false);
     categoryTouchedRef.current = false;
+    descriptionTouchedRef.current = false;
     autoPickedCategoryIdRef.current = null;
     aiPresentedRef.current = false;
     categorySuggestAbort.current?.abort();
     categorySuggestReq.current += 1;
+    merchantEnrichAbort.current?.abort();
+    merchantEnrichReq.current += 1;
   };
 
   const markAuto = (fields: AutoField[]) => {
@@ -295,6 +317,80 @@ export function QuickAddExpense() {
       next.delete(field);
       return next;
     });
+  };
+
+  const applyAiMerchant = (resolved: string) => {
+    setMerchant(resolved);
+    setMerchantFromAi(true);
+    if (!descriptionTouchedRef.current) {
+      setDescription(resolved);
+      setAutoFields(fields => new Set([...fields, 'description']));
+    }
+    if (!categoryTouchedRef.current) {
+      const cat = suggestCategory(resolved, categories, expenses);
+      if (cat.categoryId) {
+        setSelectedCategoryId(cat.categoryId);
+        selectedCategoryIdRef.current = cat.categoryId;
+        setAutoFields(fields => new Set([...fields, 'category']));
+      }
+    }
+  };
+
+  const scheduleSmsMerchantEnrichment = (parsed: ReturnType<typeof parseTransactionSms>) => {
+    if (!getOnDeviceAiEnabled()) return;
+
+    const reqId = ++merchantEnrichReq.current;
+    merchantEnrichAbort.current?.abort();
+    const abort = new AbortController();
+    merchantEnrichAbort.current = abort;
+
+    void (async () => {
+      const aiReady = await isOnDeviceAiReady();
+      if (!aiReady || abort.signal.aborted || merchantEnrichReq.current !== reqId) return;
+
+      try {
+        const enriched = await enrichSmsMerchant(parsed, {
+          aiReady: true,
+          expenses,
+          signal: abort.signal,
+        });
+        if (abort.signal.aborted || merchantEnrichReq.current !== reqId) return;
+        if (!enriched.merchantFromAi || !enriched.merchant) return;
+        // Amount stays rule-only.
+        if (enriched.amount !== parsed.amount) return;
+        applyAiMerchant(enriched.merchant);
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+      }
+    })();
+  };
+
+  const scheduleReceiptMerchantEnrichment = (parsed: ParsedReceipt) => {
+    if (!getOnDeviceAiEnabled()) return;
+
+    const reqId = ++merchantEnrichReq.current;
+    merchantEnrichAbort.current?.abort();
+    const abort = new AbortController();
+    merchantEnrichAbort.current = abort;
+
+    void (async () => {
+      const aiReady = await isOnDeviceAiReady();
+      if (!aiReady || abort.signal.aborted || merchantEnrichReq.current !== reqId) return;
+
+      try {
+        const enriched = await enrichReceiptMerchant(parsed, {
+          aiReady: true,
+          expenses,
+          signal: abort.signal,
+        });
+        if (abort.signal.aborted || merchantEnrichReq.current !== reqId) return;
+        if (!enriched.merchantFromAi || !enriched.merchant) return;
+        if (enriched.amount !== parsed.amount) return;
+        applyAiMerchant(enriched.merchant);
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+      }
+    })();
   };
 
   const applySmartDraft = (draft: {
@@ -311,6 +407,8 @@ export function QuickAddExpense() {
     const desc = draft.merchant?.trim() || '';
     setDescription(desc);
     setMerchant(draft.merchant ?? '');
+    setMerchantFromAi(false);
+    descriptionTouchedRef.current = false;
     if (desc) auto.push('description');
 
     if (draft.date) {
@@ -377,6 +475,7 @@ export function QuickAddExpense() {
       rawSms: parsed.raw,
       source: 'sms',
     });
+    scheduleSmsMerchantEnrichment(parsed);
   };
 
   const handleReceiptResult = (parsed: ParsedReceipt) => {
@@ -393,6 +492,7 @@ export function QuickAddExpense() {
       paymentMode: parsed.paymentMode,
       source: 'receipt',
     });
+    scheduleReceiptMerchantEnrichment(parsed);
   };
 
   const handleSave = async () => {
@@ -755,15 +855,19 @@ export function QuickAddExpense() {
                       )}
                     </div>
                     <div className="space-y-1">
-                      <label className="text-xs text-[hsl(215,20%,45%)] font-medium">
+                      <label className="text-xs text-[hsl(215,20%,45%)] font-medium inline-flex items-center flex-wrap">
                         Description
-                        {autoFields.has('description') && <AutoFilledBadge />}
+                        {autoFields.has('description') && !merchantFromAi && <AutoFilledBadge />}
+                        {merchantFromAi && <SuggestedBadge />}
                       </label>
                       <input
                         type="text"
                         value={description}
                         onChange={e => {
+                          descriptionTouchedRef.current = true;
                           setDescription(e.target.value);
+                          setMerchant(e.target.value);
+                          setMerchantFromAi(false);
                           clearAuto('description');
                         }}
                         className="w-full min-h-11 bg-app-muted border border-app-border rounded-lg px-3 py-2 text-sm text-app-fg focus:outline-none focus:ring-1 focus:ring-violet-500"

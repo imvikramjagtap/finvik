@@ -109,4 +109,36 @@ describe('QuickAddExpense smart entry', () => {
     expect(screen.queryByText(/^suggested$/i)).toBeNull();
     expect(document.querySelector('.bg-violet-600')).toBeNull();
   });
+
+  it('parity: AI off SMS review shows Auto merchant without Suggested and keeps amount', async () => {
+    localStorage.removeItem('myfintech_on_device_ai');
+    useAppStore.setState({
+      expenses: [
+        {
+          id: 'e1',
+          date: '2026-11-01',
+          description: 'Zomato',
+          amount: 200,
+          categoryId: 'cat_6',
+          paymentModeId: 'pm_1',
+          createdAt: '2026-11-01T10:00:00.000Z',
+          merchant: 'Zomato',
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<QuickAddExpense />);
+
+    const sms =
+      'HDFC Bank: Rs.350.00 debited from a/c XX7788 on 05-12-26 to VPA zomato@oksbi via UPI. Avl bal Rs.1,200.00';
+    await openPasteAndFill(user, sms);
+
+    await waitFor(() => {
+      expect(screen.getByText(/review & edit before saving/i)).toBeTruthy();
+    });
+
+    expect(screen.getByDisplayValue('350')).toBeTruthy();
+    expect(screen.queryByText(/^suggested$/i)).toBeNull();
+    expect(screen.getByText(/auto-filled/i)).toBeTruthy();
+  });
 });

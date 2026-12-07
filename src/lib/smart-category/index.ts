@@ -25,6 +25,8 @@ export {
   seedCacheKey,
   decodeExpenseVector,
   decodeSeedVector,
+  decodeMerchantVector,
+  setCachedMerchantVectors,
 } from './embeddingCache';
 export {
   AI_CATEGORY_STATS_KEY,

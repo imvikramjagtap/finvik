@@ -2,8 +2,8 @@ import assetManifest from '@/lib/ai/asset-manifest.json';
 
 /** Versioned localStorage key; payload includes model revision for invalidation. */
 export const EMBEDDING_CACHE_KEY = 'myfintech_expense_embeddings';
-/** Bumped when seed keying changed to id+name. */
-export const EMBEDDING_CACHE_FORMAT = 2;
+/** Bumped when merchant embeddings were added alongside expenses/seeds. */
+export const EMBEDDING_CACHE_FORMAT = 3;
 /** Cap cached / embedded history so localStorage stays usable for real app data. */
 export const MAX_CACHED_EXPENSES = 400;
 
@@ -14,6 +14,8 @@ export type EmbeddingCachePayload = {
   expenses: Record<string, string>;
   /** `${categoryId}::${name}` → base64 prototype */
   seeds: Record<string, string>;
+  /** normalized merchant key → base64 prototype */
+  merchants: Record<string, string>;
 };
 
 function currentRevision(): string {
@@ -48,6 +50,7 @@ function emptyPayload(): EmbeddingCachePayload {
     revision: currentRevision(),
     expenses: {},
     seeds: {},
+    merchants: {},
   };
 }
 
@@ -61,7 +64,8 @@ export function readEmbeddingCache(): EmbeddingCachePayload {
       parsed.format !== EMBEDDING_CACHE_FORMAT ||
       parsed.revision !== currentRevision() ||
       typeof parsed.expenses !== 'object' ||
-      typeof parsed.seeds !== 'object'
+      typeof parsed.seeds !== 'object' ||
+      typeof parsed.merchants !== 'object'
     ) {
       clearEmbeddingCache();
       return emptyPayload();
@@ -119,6 +123,19 @@ export function decodeSeedVector(cache: EmbeddingCachePayload, key: string): num
   }
 }
 
+export function decodeMerchantVector(
+  cache: EmbeddingCachePayload,
+  key: string
+): number[] | null {
+  const encoded = cache.merchants[key];
+  if (!encoded) return null;
+  try {
+    return base64ToFloat32(encoded);
+  } catch {
+    return null;
+  }
+}
+
 /** @deprecated Prefer decodeExpenseVector with a single readEmbeddingCache() call. */
 export function getCachedExpenseVector(expenseId: string): number[] | null {
   return decodeExpenseVector(readEmbeddingCache(), expenseId);
@@ -149,6 +166,15 @@ export function setCachedSeedVectors(entries: Record<string, number[]>): void {
   writeEmbeddingCache(cache);
 }
 
+export function setCachedMerchantVectors(entries: Record<string, number[]>): void {
+  if (Object.keys(entries).length === 0) return;
+  const cache = readEmbeddingCache();
+  for (const [key, vector] of Object.entries(entries)) {
+    cache.merchants[key] = float32ToBase64(vector);
+  }
+  writeEmbeddingCache(cache);
+}
+
 export function pruneExpenseEmbeddings(validIds: Set<string>): void {
   const cache = readEmbeddingCache();
   let changed = false;
@@ -164,7 +190,8 @@ export function pruneExpenseEmbeddings(validIds: Set<string>): void {
 export function pruneCacheInPlace(
   cache: EmbeddingCachePayload,
   validExpenseIds: Set<string>,
-  validSeedKeys: Set<string>
+  validSeedKeys: Set<string>,
+  validMerchantKeys?: Set<string>
 ): boolean {
   let changed = false;
   for (const id of Object.keys(cache.expenses)) {
@@ -177,6 +204,14 @@ export function pruneCacheInPlace(
     if (!validSeedKeys.has(key)) {
       delete cache.seeds[key];
       changed = true;
+    }
+  }
+  if (validMerchantKeys) {
+    for (const key of Object.keys(cache.merchants)) {
+      if (!validMerchantKeys.has(key)) {
+        delete cache.merchants[key];
+        changed = true;
+      }
     }
   }
   return changed;
