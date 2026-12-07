@@ -1,6 +1,10 @@
 import { createFractionProgress, nextLoadPhase } from '@/lib/ai/progress';
 import { clearAskFinvikCaches } from './cache';
-import { ASK_DOWNLOAD_BYTES, ASK_MODEL_ID } from './paths';
+import {
+  ASK_DOWNLOAD_BYTES,
+  ASK_MODEL_ID,
+  getAskAppConfig,
+} from './paths';
 import { getAskFinvikEnabled, setAskFinvikEnabled } from './preference';
 import { canUseWebGpu, getAskUnsupportedReason } from './support';
 import type { AskChatMessage, AskStatus } from './types';
@@ -8,20 +12,33 @@ import type { AskChatMessage, AskStatus } from './types';
 type WebLlmModule = typeof import('@mlc-ai/web-llm');
 type Engine = Awaited<ReturnType<WebLlmModule['CreateWebWorkerMLCEngine']>>;
 
+function looksLikeCacheOrFinish(text: string): boolean {
+  const t = text.toLowerCase();
+  return (
+    t.includes('cache') ||
+    t.includes('finish') ||
+    t.includes('loading model') ||
+    t.includes('start to')
+  );
+}
+
 export class AskFinvikClient {
   private status: AskStatus = { state: 'off' };
   private listeners = new Set<(status: AskStatus) => void>();
   private worker: Worker | null = null;
   private engine: Engine | null = null;
   private enablePromise: Promise<void> | null = null;
-  private generating = false;
+  private generationId = 0;
+  private webllmLoaded = false;
 
   getStatus(): AskStatus {
     return this.status;
   }
 
+  private activeToken = 0;
+
   isGenerating(): boolean {
-    return this.generating;
+    return this.activeToken !== 0 && this.activeToken === this.generationId;
   }
 
   subscribe(listener: (status: AskStatus) => void): () => void {
@@ -46,6 +63,16 @@ export class AskFinvikClient {
     if (this.worker) {
       this.worker.terminate();
       this.worker = null;
+    }
+  }
+
+  private async deleteWebLlmModelCache(): Promise<void> {
+    if (!this.webllmLoaded) return;
+    try {
+      const webllm = await import('@mlc-ai/web-llm');
+      await webllm.deleteModelAllInfoInCache(ASK_MODEL_ID, getAskAppConfig());
+    } catch {
+      // best-effort
     }
   }
 
@@ -81,10 +108,23 @@ export class AskFinvikClient {
     this.enablePromise = (async () => {
       try {
         const webllm = await import('@mlc-ai/web-llm');
+        this.webllmLoaded = true;
         if (this.status.state === 'off') return;
 
+        const appConfig = getAskAppConfig();
+        let cached = false;
+        try {
+          cached = await webllm.hasModelInCache(ASK_MODEL_ID, appConfig);
+        } catch {
+          cached = false;
+        }
+
+        if (cached) {
+          this.setStatus({ state: 'loading' });
+        }
+
         const fraction = createFractionProgress(total);
-        let bytesDone = false;
+        let bytesDone = cached;
 
         this.worker = new Worker(new URL('./worker.ts', import.meta.url), {
           type: 'module',
@@ -94,10 +134,14 @@ export class AskFinvikClient {
           this.worker,
           ASK_MODEL_ID,
           {
+            appConfig,
             initProgressCallback: report => {
               if (this.status.state === 'off') return;
               const progress = fraction.fromFraction(report.progress);
-              bytesDone = report.progress >= 0.999 || bytesDone;
+              bytesDone =
+                bytesDone ||
+                report.progress >= 0.999 ||
+                looksLikeCacheOrFinish(report.text || '');
               const phase = nextLoadPhase({
                 bytesDone,
                 sessionReady: false,
@@ -138,13 +182,9 @@ export class AskFinvikClient {
 
   async cancel(): Promise<void> {
     this.enablePromise = null;
-    this.generating = false;
-    try {
-      this.engine?.interruptGenerate?.();
-    } catch {
-      // ignore
-    }
+    this.stopGeneration();
     this.teardown();
+    await this.deleteWebLlmModelCache();
     await clearAskFinvikCaches();
     setAskFinvikEnabled(false);
     this.setStatus({ state: 'off' });
@@ -155,19 +195,21 @@ export class AskFinvikClient {
   }
 
   stopGeneration(): void {
+    this.generationId += 1;
+    this.activeToken = 0;
     try {
       this.engine?.interruptGenerate?.();
     } catch {
       // ignore
     }
-    this.generating = false;
   }
 
   async *chatStream(messages: AskChatMessage[]): AsyncGenerator<string> {
     if (!this.engine || this.status.state !== 'ready') {
       throw new Error('Ask finvik is not ready.');
     }
-    this.generating = true;
+    const token = ++this.generationId;
+    this.activeToken = token;
     try {
       const stream = await this.engine.chat.completions.create({
         messages: messages.map(m => ({ role: m.role, content: m.content })),
@@ -177,12 +219,12 @@ export class AskFinvikClient {
       });
 
       for await (const chunk of stream) {
-        if (!this.generating) break;
+        if (token !== this.generationId) break;
         const delta = chunk.choices?.[0]?.delta?.content;
         if (delta) yield delta;
       }
     } finally {
-      this.generating = false;
+      if (this.activeToken === token) this.activeToken = 0;
     }
   }
 }

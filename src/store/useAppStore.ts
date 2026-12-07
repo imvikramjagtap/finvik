@@ -185,13 +185,11 @@ export const useAppStore = create<AppStore>((set, get) => ({
     localStorage.removeItem('myfintech_ask_finvik');
     localStorage.removeItem('myfintech_expense_embeddings');
     localStorage.removeItem('myfintech_ai_category_stats');
-    void Promise.all([
+    void Promise.allSettled([
       import('@/lib/ai/client').then(m => m.shutdownOnDeviceAi()),
       import('@/lib/ask/client').then(m => m.shutdownAskFinvik()),
-    ])
-      .catch(() => undefined)
-      .finally(() => {
-        window.location.reload();
-      });
+    ]).finally(() => {
+      window.location.reload();
+    });
   },
 }));

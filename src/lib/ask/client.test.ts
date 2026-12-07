@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const interruptGenerate = vi.fn();
 const unload = vi.fn(async () => undefined);
 const createStream = vi.fn();
+const hasModelInCache = vi.fn(async () => false);
 
 const CreateWebWorkerMLCEngine = vi.fn(async (_worker: Worker, _model: string, config?: {
+  appConfig?: unknown;
   initProgressCallback?: (report: { progress: number; text: string; timeElapsed: number }) => void;
 }) => {
   config?.initProgressCallback?.({ progress: 0.4, text: 'Downloading…', timeElapsed: 1 });
@@ -21,6 +23,7 @@ const deleteModelAllInfoInCache = vi.fn(async () => undefined);
 vi.mock('@mlc-ai/web-llm', () => ({
   CreateWebWorkerMLCEngine,
   deleteModelAllInfoInCache,
+  hasModelInCache,
   WebWorkerMLCEngineHandler: class {
     onmessage() {}
   },
@@ -48,6 +51,7 @@ vi.stubGlobal('navigator', {
 const preference = await import('./preference');
 const { AskFinvikClient, __resetAskFinvikClientForTests, getAskFinvikClient } =
   await import('./client');
+const { ASK_MODEL_REVISION, ASK_MODEL_URL, getAskAppConfig } = await import('./paths');
 
 describe('AskFinvikClient', () => {
   beforeEach(() => {
@@ -55,6 +59,8 @@ describe('AskFinvikClient', () => {
     MockWorker.instances = [];
     CreateWebWorkerMLCEngine.mockClear();
     deleteModelAllInfoInCache.mockClear();
+    hasModelInCache.mockClear();
+    hasModelInCache.mockResolvedValue(false);
     interruptGenerate.mockClear();
     unload.mockClear();
     createStream.mockReset();
@@ -77,7 +83,7 @@ describe('AskFinvikClient', () => {
     expect(localStorage.getItem('myfintech_on_device_ai')).toBeNull();
   });
 
-  it('downloads then prepares then becomes ready', async () => {
+  it('downloads then prepares then becomes ready with a pinned appConfig', async () => {
     const client = new AskFinvikClient();
     const seen: string[] = [];
     client.subscribe(s => seen.push(s.state));
@@ -85,11 +91,26 @@ describe('AskFinvikClient', () => {
     await client.enable();
 
     expect(CreateWebWorkerMLCEngine).toHaveBeenCalled();
+    const config = CreateWebWorkerMLCEngine.mock.calls[0]?.[2] as {
+      appConfig: ReturnType<typeof getAskAppConfig>;
+    };
+    expect(config.appConfig.model_list[0].model).toBe(ASK_MODEL_URL);
+    expect(config.appConfig.model_list[0].model).toContain(ASK_MODEL_REVISION);
     expect(client.getStatus()).toEqual({ state: 'ready' });
     expect(preference.getAskFinvikEnabled()).toBe(true);
     expect(seen).toContain('downloading');
     expect(seen).toContain('loading');
     expect(seen).toContain('ready');
+  });
+
+  it('shows loading instead of downloading when the model is already cached', async () => {
+    hasModelInCache.mockResolvedValueOnce(true);
+    const client = new AskFinvikClient();
+    const seen: string[] = [];
+    client.subscribe(s => seen.push(s.state));
+    await client.enable();
+    expect(seen.indexOf('loading')).toBeGreaterThan(-1);
+    expect(seen.indexOf('loading')).toBeLessThan(seen.indexOf('ready'));
   });
 
   it('reports unsupported without WebGPU and offers no fallback', async () => {
@@ -114,6 +135,8 @@ describe('AskFinvikClient', () => {
     expect(preference.getAskFinvikEnabled()).toBe(false);
     expect(worker.terminated).toBe(true);
     expect(deleteModelAllInfoInCache).toHaveBeenCalled();
+    const deleteArgs = deleteModelAllInfoInCache.mock.calls[0] as unknown as unknown[];
+    expect(deleteArgs[1]).toEqual(getAskAppConfig());
   });
 
   it('streams chat tokens only when ready and supports stop', async () => {
@@ -142,6 +165,45 @@ describe('AskFinvikClient', () => {
 
     client.stopGeneration();
     expect(interruptGenerate).toHaveBeenCalled();
+  });
+
+  it('stop then ask invalidates the previous stream token', async () => {
+    const client = new AskFinvikClient();
+    await client.enable();
+
+    let releaseFirst: (() => void) | undefined;
+    const firstGate = new Promise<void>(resolve => {
+      releaseFirst = resolve;
+    });
+
+    createStream.mockImplementationOnce(async function* () {
+      yield { choices: [{ delta: { content: 'old-' } }] };
+      await firstGate;
+      yield { choices: [{ delta: { content: 'stale' } }] };
+    });
+
+    const first: string[] = [];
+    const firstPromise = (async () => {
+      for await (const t of client.chatStream([{ role: 'user', content: 'one' }])) {
+        first.push(t);
+      }
+    })();
+
+    await vi.waitFor(() => expect(first).toEqual(['old-']));
+    client.stopGeneration();
+
+    createStream.mockImplementationOnce(async function* () {
+      yield { choices: [{ delta: { content: 'new' } }] };
+    });
+    const second: string[] = [];
+    for await (const t of client.chatStream([{ role: 'user', content: 'two' }])) {
+      second.push(t);
+    }
+    expect(second.join('')).toBe('new');
+
+    releaseFirst?.();
+    await firstPromise;
+    expect(first.join('')).toBe('old-');
   });
 
   it('exposes a shared singleton', () => {

@@ -1,13 +1,10 @@
-import { ASK_CACHE_NAME, ASK_MODEL_ID } from './paths';
+import { ASK_CACHE_NAME } from './paths';
 
+/**
+ * Clear Ask finvik browser caches without importing @mlc-ai/web-llm.
+ * Callers that already loaded WebLLM should also run deleteModelAllInfoInCache.
+ */
 export async function clearAskFinvikCaches(): Promise<void> {
-  try {
-    const webllm = await import('@mlc-ai/web-llm');
-    await webllm.deleteModelAllInfoInCache(ASK_MODEL_ID);
-  } catch {
-    // Module may not be loaded yet; fall through to Cache API sweep.
-  }
-
   if (typeof caches === 'undefined') return;
   try {
     const keys = await caches.keys();

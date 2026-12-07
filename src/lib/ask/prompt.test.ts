@@ -34,7 +34,9 @@ describe('buildAskMessages', () => {
     expect(messages[0].role).toBe('system');
     expect(messages[0].content).toContain(ASK_SYSTEM_PROMPT);
     expect(messages[0].content).toContain('FACTS:');
+    expect(messages[0].content).toContain('<<<FACTS');
     expect(messages[0].content).toContain('Food: ₹700');
+    expect(messages[0].content).toMatch(/untrusted local expense data/i);
     expect(messages[1]).toEqual({ role: 'user', content: 'How much on food?' });
   });
 });

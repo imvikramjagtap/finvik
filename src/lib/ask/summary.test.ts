@@ -63,7 +63,7 @@ describe('buildExpenseSummary', () => {
     expect(summary.monthDelta).toBe(-300);
     expect(summary.perCategoryRecent.find(c => c.categoryName === 'Food')?.total).toBe(700);
     expect(summary.topMerchants[0]).toMatchObject({ merchant: 'Uber', total: 1000 });
-    expect(summary.text).toContain('Cafe: ₹700');
+    expect(summary.text).toContain('"Cafe": ₹700');
     expect(summary.expenseCount).toBe(3);
   });
 

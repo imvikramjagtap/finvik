@@ -55,6 +55,11 @@ function roundMoney(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
+/** Quote user-sourced strings so they stay data inside FACTS. */
+function fenceData(value: string): string {
+  return JSON.stringify(value);
+}
+
 /**
  * Compact local facts for Ask finvik. All numbers in answers must come from this.
  */
@@ -148,7 +153,7 @@ export function buildExpenseSummary(
     lines.push('- (none)');
   } else {
     for (const cat of perCategoryRecent) {
-      lines.push(`- ${cat.categoryName}: ₹${cat.total}`);
+      lines.push(`- ${fenceData(cat.categoryName)}: ₹${cat.total}`);
     }
   }
 
@@ -157,7 +162,7 @@ export function buildExpenseSummary(
     lines.push('- (none)');
   } else {
     for (const m of topMerchants) {
-      lines.push(`- ${m.merchant}: ₹${m.total} (${m.count} times)`);
+      lines.push(`- ${fenceData(m.merchant)}: ₹${m.total} (${m.count} times)`);
     }
   }
 

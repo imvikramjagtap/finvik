@@ -9,6 +9,7 @@ import { ASK_DOWNLOAD_BYTES } from '@/lib/ask/paths';
 import { getAskFinvikEnabled } from '@/lib/ask/preference';
 import { buildAskMessages, groundAnswer, SUGGESTED_QUESTIONS } from '@/lib/ask/prompt';
 import { buildExpenseSummary } from '@/lib/ask/summary';
+import { maskChatContent } from '@/lib/ask/mask';
 import type { AskStatus } from '@/lib/ask/types';
 import type { AskFinvikClient } from '@/lib/ask/client';
 
@@ -34,10 +35,19 @@ export default function AskPage() {
   const [busy, setBusy] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const clientRef = useRef<AskFinvikClient | null>(null);
+  const mountedRef = useRef(true);
+  const askTokenRef = useRef(0);
 
   useEffect(() => {
     clientRef.current = client;
   }, [client]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!enabled) return;
@@ -60,11 +70,16 @@ export default function AskPage() {
     return () => {
       cancelled = true;
       unsubscribe?.();
+      askTokenRef.current += 1;
+      clientRef.current?.stopGeneration();
     };
   }, [enabled]);
 
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
+    const el = listRef.current;
+    if (el && typeof el.scrollTo === 'function') {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    }
   }, [turns]);
 
   async function ask(question: string) {
@@ -72,6 +87,7 @@ export default function AskPage() {
     if (!trimmed || busy || status.state !== 'ready' || !clientRef.current) return;
     if (privateMode) return;
 
+    const requestToken = ++askTokenRef.current;
     const userTurn: ChatTurn = { id: newId(), role: 'user', content: trimmed };
     const assistantId = newId();
     setTurns(prev => [
@@ -82,17 +98,22 @@ export default function AskPage() {
     setInput('');
     setBusy(true);
 
+    const stillCurrent = () =>
+      mountedRef.current && requestToken === askTokenRef.current;
+
     try {
       const summary = buildExpenseSummary(expenses, categories);
       const messages = buildAskMessages(summary, trimmed);
       let raw = '';
       for await (const delta of clientRef.current.chatStream(messages)) {
+        if (!stillCurrent()) break;
         raw += delta;
         const grounded = groundAnswer(raw, summary).text;
         setTurns(prev =>
           prev.map(t => (t.id === assistantId ? { ...t, content: grounded } : t))
         );
       }
+      if (!stillCurrent()) return;
       const finalText = groundAnswer(raw || 'I could not generate an answer from your data.', summary)
         .text;
       setTurns(prev =>
@@ -101,6 +122,7 @@ export default function AskPage() {
         )
       );
     } catch (err) {
+      if (!stillCurrent()) return;
       const message = err instanceof Error ? err.message : String(err);
       setTurns(prev =>
         prev.map(t =>
@@ -110,11 +132,12 @@ export default function AskPage() {
         )
       );
     } finally {
-      setBusy(false);
+      if (stillCurrent()) setBusy(false);
     }
   }
 
   function stop() {
+    askTokenRef.current += 1;
     clientRef.current?.stopGeneration();
     setBusy(false);
     setTurns(prev =>
@@ -185,6 +208,8 @@ export default function AskPage() {
 
           <div
             ref={listRef}
+            role="log"
+            aria-live="polite"
             className="flex-1 overflow-y-auto space-y-3 mb-4 rounded-2xl border border-app-border bg-app-card p-4 min-h-[40vh]"
           >
             {turns.length === 0 && (
@@ -196,6 +221,7 @@ export default function AskPage() {
             {turns.map(turn => (
               <div
                 key={turn.id}
+                data-testid={turn.role === 'assistant' ? 'ask-assistant-turn' : 'ask-user-turn'}
                 className={cn(
                   'max-w-[90%] rounded-2xl px-3 py-2.5 text-sm whitespace-pre-wrap',
                   turn.role === 'user'
@@ -203,7 +229,7 @@ export default function AskPage() {
                     : 'mr-auto bg-app-muted text-app-fg border border-app-border'
                 )}
               >
-                {turn.content || (turn.streaming ? '…' : '')}
+                {maskChatContent(turn.content, privateMode) || (turn.streaming ? '…' : '')}
               </div>
             ))}
           </div>
