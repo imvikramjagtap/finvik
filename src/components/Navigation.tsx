@@ -10,6 +10,7 @@ import {
   EyeOff,
   Download,
   Plus,
+  MessageSquareText,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAppStore } from '@/store/useAppStore';
@@ -22,6 +23,7 @@ const desktopNavItems = [
   { path: '/insights', label: 'Insights', icon: BarChart3 },
   { path: '/weekly', label: 'Weekly', icon: CalendarDays },
   { path: '/calendar', label: 'Calendar', icon: Calendar },
+  { path: '/ask', label: 'Ask finvik', icon: MessageSquareText },
   { path: '/settings', label: 'Settings', icon: Settings },
 ];
 

@@ -10,6 +10,7 @@ import Calendar from '@/pages/Calendar';
 import Settings from '@/pages/Settings';
 import { Analytics as VercelAnalytics } from "@vercel/analytics/react"
 import Help from '@/pages/Help';
+import Ask from '@/pages/Ask';
 import { QuickAddExpense } from '@/components/QuickAddExpense';
 
 export default function App() {
@@ -39,6 +40,7 @@ export default function App() {
             <Route path="/weekly" element={<Weekly />} />
             <Route path="/calendar" element={<Calendar />} />
             <Route path="/help" element={<Help />} />
+            <Route path="/ask" element={<Ask />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
