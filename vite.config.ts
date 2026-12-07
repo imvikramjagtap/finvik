@@ -9,15 +9,32 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    {
+      name: 'omit-bundled-ort-wasm',
+      generateBundle(_options, bundle) {
+        // ORT WASM is self-hosted under /onnx/; drop the copy Vite emits from onnxruntime-web.
+        for (const fileName of Object.keys(bundle)) {
+          if (/ort-wasm.*\.wasm$/i.test(fileName)) {
+            delete bundle[fileName];
+          }
+        }
+      },
+    },
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
       includeAssets: ['favicon.svg', 'pwa-192x192.png', 'pwa-512x512.png'],
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,webmanifest}'],
-        // Keep OCR worker/core/lang out of the main precache; cache after first use.
-        globIgnores: ['**/tesseract/**'],
-        navigateFallbackDenylist: [/^\/tesseract\//],
+        // Keep OCR + on-device AI out of the main precache; cache after first use.
+        globIgnores: [
+          '**/tesseract/**',
+          '**/models/**',
+          '**/onnx/**',
+          '**/worker-*.js',
+          '**/ort-wasm*.wasm',
+        ],
+        navigateFallbackDenylist: [/^\/tesseract\//, /^\/models\//, /^\/onnx\//],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/tesseract/'),
@@ -26,6 +43,21 @@ export default defineConfig({
               cacheName: 'tesseract-ocr',
               expiration: {
                 maxEntries: 20,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          {
+            urlPattern: ({ url }) =>
+              url.pathname.startsWith('/models/') || url.pathname.startsWith('/onnx/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'on-device-ai',
+              expiration: {
+                maxEntries: 40,
                 maxAgeSeconds: 60 * 60 * 24 * 365,
               },
               cacheableResponse: {

@@ -12,6 +12,7 @@ import {
   DollarSign, CreditCard, Tag, AlertTriangle, Sun, Moon, HelpCircle, ChevronRight, Palette
 } from 'lucide-react';
 import type { Category, PaymentMode } from '@/types';
+import OnDeviceAiSection from '@/components/settings/OnDeviceAiSection';
 
 const settingsSchema = z.object({
   monthlySalary: z.number().min(1, 'Salary must be positive'),
@@ -375,6 +376,8 @@ export default function Settings() {
           ))}
         </div>
       </div>
+
+      <OnDeviceAiSection />
 
       <div className={cardCls}>
         <SectionHeader icon={Download} title="Data Management" description="Export or import your financial data" />

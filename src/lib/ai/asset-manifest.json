@@ -1,0 +1,48 @@
+{
+  "modelId": "Xenova/all-MiniLM-L6-v2",
+  "dtype": "q8",
+  "generatedAt": "2026-12-07T04:23:59.475Z",
+  "totalBytes": 50831514,
+  "files": [
+    {
+      "path": "/models/Xenova/all-MiniLM-L6-v2/config.json",
+      "bytes": 650,
+      "kind": "model"
+    },
+    {
+      "path": "/models/Xenova/all-MiniLM-L6-v2/tokenizer.json",
+      "bytes": 711661,
+      "kind": "model"
+    },
+    {
+      "path": "/models/Xenova/all-MiniLM-L6-v2/tokenizer_config.json",
+      "bytes": 366,
+      "kind": "model"
+    },
+    {
+      "path": "/models/Xenova/all-MiniLM-L6-v2/special_tokens_map.json",
+      "bytes": 125,
+      "kind": "model"
+    },
+    {
+      "path": "/models/Xenova/all-MiniLM-L6-v2/vocab.txt",
+      "bytes": 231508,
+      "kind": "model"
+    },
+    {
+      "path": "/models/Xenova/all-MiniLM-L6-v2/onnx/model_quantized.onnx",
+      "bytes": 22972370,
+      "kind": "model"
+    },
+    {
+      "path": "/onnx/ort-wasm-simd-threaded.asyncify.mjs",
+      "bytes": 53057,
+      "kind": "onnx"
+    },
+    {
+      "path": "/onnx/ort-wasm-simd-threaded.asyncify.wasm",
+      "bytes": 26861777,
+      "kind": "onnx"
+    }
+  ]
+}
