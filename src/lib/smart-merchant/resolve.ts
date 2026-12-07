@@ -12,6 +12,7 @@ import {
 import { cosineSimilarity, l2Normalize } from '@/lib/smart-category/similarity';
 import { DEFAULT_FUZZY_THRESHOLD, fuzzyMatchMerchant } from './fuzzy';
 import { buildKnownMerchants, MAX_KNOWN_MERCHANTS } from './knownMerchants';
+import { normalizeMerchantKey } from './normalize';
 import type { KnownMerchant, ResolveMerchantResult } from './types';
 
 export type EmbedFn = (texts: string[]) => Promise<number[][]>;
@@ -25,9 +26,14 @@ export interface ResolveMerchantOptions {
   embeddingThreshold?: number;
   signal?: AbortSignal;
   maxMerchants?: number;
+  /** Precomputed merchant vectors (avoids re-embedding per candidate). */
+  merchantVectors?: Map<string, number[]>;
 }
 
 export const DEFAULT_EMBEDDING_THRESHOLD = 0.72;
+/** Short brand tokens need a stricter embedding cut to avoid weak collisions. */
+export const SHORT_BRAND_EMBEDDING_THRESHOLD = 0.82;
+export const SHORT_BRAND_MAX_LEN = 5;
 
 function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) {
@@ -52,14 +58,27 @@ function isAiUsable(options: ResolveMerchantOptions): boolean {
   return options.aiReady === true;
 }
 
-async function ensureMerchantEmbeddings(
+function embeddingThresholdFor(candidate: string, base: number): number {
+  const key = normalizeMerchantKey(candidate);
+  if (key.length > 0 && key.length <= SHORT_BRAND_MAX_LEN) {
+    return Math.max(base, SHORT_BRAND_EMBEDDING_THRESHOLD);
+  }
+  return base;
+}
+
+/**
+ * Ensure known-merchant vectors are cached. Re-reads localStorage before write
+ * so concurrent category embedding updates are not clobbered. Writes only when
+ * new vectors were produced or stale merchant keys were pruned.
+ */
+export async function ensureMerchantEmbeddings(
   known: KnownMerchant[],
   embed: EmbedFn,
   signal?: AbortSignal
 ): Promise<Map<string, number[]>> {
   const cache = readEmbeddingCache();
   const validKeys = new Set(known.map(m => m.key));
-  pruneCacheInPlace(
+  const pruned = pruneCacheInPlace(
     cache,
     new Set(Object.keys(cache.expenses)),
     new Set(Object.keys(cache.seeds)),
@@ -75,6 +94,7 @@ async function ensureMerchantEmbeddings(
     else missing.push(entry);
   }
 
+  const newlyEncoded: Record<string, string> = {};
   const BATCH = 8;
   for (let i = 0; i < missing.length; i += BATCH) {
     throwIfAborted(signal);
@@ -86,18 +106,33 @@ async function ensureMerchantEmbeddings(
       if (!vector) continue;
       const normalized = l2Normalize(vector);
       result.set(entry.key, normalized);
-      cache.merchants[entry.key] = encodeVector(normalized);
+      newlyEncoded[entry.key] = encodeVector(normalized);
     }
     if (i + BATCH < missing.length) await yieldToUi();
   }
 
-  writeEmbeddingCache(cache);
+  if (pruned || Object.keys(newlyEncoded).length > 0) {
+    // Merge into the latest payload so a concurrent category write is kept.
+    const latest = readEmbeddingCache();
+    pruneCacheInPlace(
+      latest,
+      new Set(Object.keys(latest.expenses)),
+      new Set(Object.keys(latest.seeds)),
+      validKeys
+    );
+    for (const [key, encoded] of Object.entries(newlyEncoded)) {
+      latest.merchants[key] = encoded;
+    }
+    writeEmbeddingCache(latest);
+  }
+
   return result;
 }
 
 async function embeddingMatch(
   candidate: string,
   known: KnownMerchant[],
+  vectors: Map<string, number[]>,
   embed: EmbedFn,
   threshold: number,
   signal?: AbortSignal
@@ -106,15 +141,15 @@ async function embeddingMatch(
   const [queryRaw] = await embed([candidate]);
   if (!queryRaw) return null;
   const query = l2Normalize(queryRaw);
+  const cut = embeddingThresholdFor(candidate, threshold);
 
-  const vectors = await ensureMerchantEmbeddings(known, embed, signal);
   let best: ResolveMerchantResult | null = null;
 
   for (const entry of known) {
     const vector = vectors.get(entry.key);
     if (!vector) continue;
     const score = cosineSimilarity(query, vector);
-    if (score < threshold) continue;
+    if (score < cut) continue;
     if (!best || score > best.score) {
       best = {
         merchant: entry.name,
@@ -134,6 +169,18 @@ const NONE: ResolveMerchantResult = {
   source: 'none',
   fromAi: false,
 };
+
+async function resolveEmbedFn(options: ResolveMerchantOptions): Promise<EmbedFn | null> {
+  if (options.embed) return options.embed;
+  try {
+    const { getOnDeviceAiClient } = await import('@/lib/ai/client');
+    const client: OnDeviceAiClient = getOnDeviceAiClient();
+    if (client.getStatus().state !== 'ready') return null;
+    return (texts: string[]) => client.embed(texts);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Resolve a candidate string to a known merchant.
@@ -167,22 +214,16 @@ export async function resolveMerchant(
     };
   }
 
-  let embed = options.embed;
-  if (!embed) {
-    try {
-      const { getOnDeviceAiClient } = await import('@/lib/ai/client');
-      const client: OnDeviceAiClient = getOnDeviceAiClient();
-      if (client.getStatus().state !== 'ready') return NONE;
-      embed = (texts: string[]) => client.embed(texts);
-    } catch {
-      return NONE;
-    }
-  }
+  const embed = await resolveEmbedFn(options);
+  if (!embed) return NONE;
 
   try {
+    const vectors =
+      options.merchantVectors ?? (await ensureMerchantEmbeddings(known, embed, options.signal));
     const hit = await embeddingMatch(
       trimmed,
       known,
+      vectors,
       embed,
       options.embeddingThreshold ?? DEFAULT_EMBEDDING_THRESHOLD,
       options.signal
@@ -196,6 +237,7 @@ export async function resolveMerchant(
 
 /**
  * Pick the best resolved merchant across several candidate spans.
+ * Embeddings for known merchants are prepared once, then reused.
  */
 export async function resolveBestMerchant(
   candidates: string[],
@@ -220,15 +262,53 @@ export async function resolveBestMerchant(
     uniq.push(t);
   }
 
+  // Fuzzy-only first pass — avoids embedding work when a span matches cleanly.
   let best: ResolveMerchantResult = NONE;
-
+  const unresolved: string[] = [];
   for (const candidate of uniq) {
     throwIfAborted(options.signal);
-    const hit = await resolveMerchant(candidate, expenses, { ...options, known });
-    if (!hit.merchant) continue;
-    if (hit.score > best.score) best = hit;
-    // Exact fuzzy hit is good enough — stop early.
-    if (hit.source === 'fuzzy' && hit.score >= 0.98) break;
+    const fuzzy = fuzzyMatchMerchant(
+      candidate,
+      known,
+      options.fuzzyThreshold ?? DEFAULT_FUZZY_THRESHOLD
+    );
+    if (fuzzy) {
+      if (fuzzy.score > best.score) {
+        best = {
+          merchant: fuzzy.merchant,
+          score: fuzzy.score,
+          source: 'fuzzy',
+          fromAi: true,
+        };
+      }
+      if (fuzzy.score >= 0.98) {
+        return best;
+      }
+      continue;
+    }
+    unresolved.push(candidate);
+  }
+
+  if (unresolved.length === 0) return best;
+
+  const embed = await resolveEmbedFn(options);
+  if (!embed) return best;
+
+  try {
+    const vectors = await ensureMerchantEmbeddings(known, embed, options.signal);
+    for (const candidate of unresolved) {
+      throwIfAborted(options.signal);
+      const hit = await resolveMerchant(candidate, expenses, {
+        ...options,
+        known,
+        embed,
+        merchantVectors: vectors,
+      });
+      if (!hit.merchant) continue;
+      if (hit.score > best.score) best = hit;
+    }
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') throw err;
   }
 
   return best;

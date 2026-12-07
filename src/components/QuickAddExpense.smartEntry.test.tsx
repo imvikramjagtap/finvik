@@ -141,4 +141,31 @@ describe('QuickAddExpense smart entry', () => {
     expect(screen.queryByText(/^suggested$/i)).toBeNull();
     expect(screen.getByText(/auto-filled/i)).toBeTruthy();
   });
+
+  it('parity: AI off description edit does not change the saved merchant', async () => {
+    localStorage.removeItem('myfintech_on_device_ai');
+    const user = userEvent.setup();
+    render(<QuickAddExpense />);
+
+    const swiggySms =
+      'HDFC Bank: Rs.320.00 debited from a/c XX4321 on 05-12-26 to VPA swiggy@okhdfcbank. Avl bal Rs.25,430.12';
+    await openPasteAndFill(user, swiggySms);
+    await waitFor(() => {
+      expect(screen.getByText(/review & edit before saving/i)).toBeTruthy();
+    });
+    expect(screen.getByDisplayValue(/dining out/i)).toBeTruthy();
+
+    const desc = screen.getByDisplayValue(/swiggy@okhdfcbank/i);
+    await user.clear(desc);
+    await user.type(desc, 'Edited coffee run');
+
+    await user.click(screen.getByRole('button', { name: /save expense/i }));
+
+    await waitFor(() => {
+      const saved = useAppStore.getState().expenses[0];
+      expect(saved?.description).toBe('Edited coffee run');
+      expect(saved?.merchant?.toLowerCase()).toContain('swiggy@okhdfcbank');
+      expect(saved?.amount).toBe(320);
+    });
+  });
 });

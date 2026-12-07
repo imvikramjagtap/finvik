@@ -105,4 +105,23 @@ describe('enrichSmsMerchant', () => {
     const b = parseTransactionSms(text, new Date('2026-12-05T12:00:00'));
     expect(a).toEqual(b);
   });
+
+  it('does not replace a confident rule merchant', async () => {
+    const embed = vi.fn(fakeEmbed({ Zomato: zomato }));
+    const text =
+      'HDFC Bank: Rs.350.00 debited from a/c XX7788 on 05-12-26 to VPA zomato@oksbi via UPI.';
+    const rules = parseTransactionSms(text, new Date('2026-12-05T12:00:00'));
+    expect(rules.merchant).toBeTruthy();
+
+    const enriched = await enrichSmsMerchant(rules, {
+      embed,
+      aiReady: true,
+      expenses: [expense({ id: '1', description: 'Zomato', merchant: 'Zomato' })],
+    });
+
+    expect(embed).not.toHaveBeenCalled();
+    expect(enriched.merchantFromAi).toBe(false);
+    expect(enriched.merchant).toBe(rules.merchant);
+    expect(enriched.amount).toBe(rules.amount);
+  });
 });

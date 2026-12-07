@@ -3,11 +3,7 @@ import type { ParsedReceipt } from '@/lib/smart-entry/parseReceipt';
 import { getOnDeviceAiEnabled } from '@/lib/ai/preference';
 import { getAiUnsupportedReason } from '@/lib/ai/support';
 import { isLowConfidenceMerchant } from './lowConfidence';
-import {
-  resolveBestMerchant,
-  resolveMerchant,
-  type ResolveMerchantOptions,
-} from './resolve';
+import { resolveBestMerchant, type ResolveMerchantOptions } from './resolve';
 import { extractReceiptMerchantCandidates } from './spans';
 
 export interface EnrichReceiptMerchantOptions extends ResolveMerchantOptions {
@@ -40,6 +36,13 @@ export async function enrichReceiptMerchant(
 ): Promise<EnrichedReceiptParse> {
   if (!isAiGateOpen(options)) return passthrough(parsed);
 
+  const ocrMerchant = parsed.merchant?.trim() || null;
+
+  // Confident OCR merchants stay as-is — never swap them via the resolver.
+  if (!isLowConfidenceMerchant(ocrMerchant)) {
+    return passthrough(parsed);
+  }
+
   const expenses = options.expenses ?? [];
   const resolveOpts: ResolveMerchantOptions = {
     embed: options.embed,
@@ -51,45 +54,21 @@ export async function enrichReceiptMerchant(
     maxMerchants: options.maxMerchants,
   };
 
-  const ocrMerchant = parsed.merchant?.trim() || null;
+  const candidates = extractReceiptMerchantCandidates(parsed.raw);
+  const best = await resolveBestMerchant(
+    ocrMerchant ? [ocrMerchant, ...candidates] : candidates,
+    expenses,
+    resolveOpts
+  );
 
-  // Try resolving the OCR merchant line first (e.g. Zomat0 → Zomato).
-  if (ocrMerchant) {
-    const direct = await resolveMerchant(ocrMerchant, expenses, resolveOpts);
-    if (
-      direct.merchant &&
-      direct.merchant.toLowerCase() !== ocrMerchant.toLowerCase()
-    ) {
-      return {
-        ...parsed,
-        merchant: direct.merchant,
-        merchantFromAi: true,
-        confidence: Math.min(
-          0.9,
-          parsed.confidence + (isLowConfidenceMerchant(ocrMerchant) ? 0.08 : 0.02)
-        ),
-      };
-    }
+  if (best.merchant) {
+    return {
+      ...parsed,
+      merchant: best.merchant,
+      merchantFromAi: true,
+      confidence: Math.min(0.9, parsed.confidence + (ocrMerchant ? 0.08 : 0.15)),
+    };
   }
 
-  // No confident match on the primary line — try other header candidates.
-  if (!ocrMerchant || isLowConfidenceMerchant(ocrMerchant)) {
-    const candidates = extractReceiptMerchantCandidates(parsed.raw);
-    const best = await resolveBestMerchant(
-      ocrMerchant ? [ocrMerchant, ...candidates] : candidates,
-      expenses,
-      resolveOpts
-    );
-    if (best.merchant) {
-      return {
-        ...parsed,
-        merchant: best.merchant,
-        merchantFromAi: true,
-        confidence: Math.min(0.9, parsed.confidence + (ocrMerchant ? 0.05 : 0.15)),
-      };
-    }
-  }
-
-  // Keep OCR text unchanged when nothing is confident.
   return passthrough(parsed);
 }

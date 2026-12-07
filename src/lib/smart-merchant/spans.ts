@@ -39,6 +39,17 @@ const STOP_WORDS = new Set([
   'neft',
   'imps',
   'rtgs',
+  'hdfc',
+  'sbi',
+  'icici',
+  'axis',
+  'kotak',
+  'yes',
+  'pnb',
+  'boi',
+  'atm',
+  'pos',
+  'emi',
 ]);
 
 function pushCandidate(out: string[], seen: Set<string>, raw: string | undefined | null) {

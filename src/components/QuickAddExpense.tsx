@@ -320,12 +320,14 @@ export function QuickAddExpense() {
   };
 
   const applyAiMerchant = (resolved: string) => {
+    // Stale enrichment must not override a description the user already edited.
+    if (descriptionTouchedRef.current) return;
+
     setMerchant(resolved);
     setMerchantFromAi(true);
-    if (!descriptionTouchedRef.current) {
-      setDescription(resolved);
-      setAutoFields(fields => new Set([...fields, 'description']));
-    }
+    setDescription(resolved);
+    setAutoFields(fields => new Set([...fields, 'description']));
+
     if (!categoryTouchedRef.current) {
       const cat = suggestCategory(resolved, categories, expenses);
       if (cat.categoryId) {
@@ -866,7 +868,6 @@ export function QuickAddExpense() {
                         onChange={e => {
                           descriptionTouchedRef.current = true;
                           setDescription(e.target.value);
-                          setMerchant(e.target.value);
                           setMerchantFromAi(false);
                           clearAuto('description');
                         }}

@@ -19,4 +19,15 @@ Grand Total Rs.420.00`;
     expect(lines[0]?.toLowerCase()).toContain('z0mat0');
     expect(lines.every(l => !/gstin/i.test(l))).toBe(true);
   });
+
+  it('skips bank, ATM, POS and EMI stop words as brand spans', () => {
+    const sms =
+      'HDFC Bank: Rs.500.00 spent on debit card at POS. EMI option available. ATM withdrawal alert.';
+    const spans = extractMerchantCandidateSpans(sms).map(s => s.toLowerCase());
+    expect(spans.some(s => s === 'hdfc')).toBe(false);
+    expect(spans.some(s => s === 'sbi')).toBe(false);
+    expect(spans.some(s => s === 'atm')).toBe(false);
+    expect(spans.some(s => s === 'pos')).toBe(false);
+    expect(spans.some(s => s === 'emi')).toBe(false);
+  });
 });

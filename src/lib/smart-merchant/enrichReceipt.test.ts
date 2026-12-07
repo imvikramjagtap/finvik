@@ -79,6 +79,27 @@ describe('enrichReceiptMerchant', () => {
     expect(enriched.merchantFromAi).toBe(true);
   });
 
+  it('does not replace a confident OCR merchant', async () => {
+    const clean = `Zomato Foods
+Koramangala
+Grand Total Rs.420.00
+`;
+    const embed = vi.fn(fakeEmbed({ Zomato: zomato }));
+    const parsed = parseReceiptOcr(clean, new Date('2026-12-05T12:00:00'));
+    expect(parsed.merchant?.toLowerCase()).toContain('zomato');
+
+    const enriched = await enrichReceiptMerchant(parsed, {
+      embed,
+      aiReady: true,
+      expenses: [expense({ id: '1', description: 'Zomato', merchant: 'Zomato' })],
+    });
+
+    expect(embed).not.toHaveBeenCalled();
+    expect(enriched.merchantFromAi).toBe(false);
+    expect(enriched.merchant).toBe(parsed.merchant);
+    expect(enriched.amount).toBe(420);
+  });
+
   it('keeps OCR text when there is no confident match', async () => {
     const parsed = parseReceiptOcr(GARBLED_RECEIPT, new Date('2026-12-05T12:00:00'));
     const bookstore = l2Normalize([0, 1, 0]);

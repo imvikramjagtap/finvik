@@ -4,7 +4,7 @@ import { RulesSmsParser } from '@/lib/smart-entry/rulesParser';
 import { getOnDeviceAiEnabled } from '@/lib/ai/preference';
 import { getAiUnsupportedReason } from '@/lib/ai/support';
 import { isLowConfidenceMerchant } from './lowConfidence';
-import { resolveBestMerchant, resolveMerchant, type EmbedFn, type ResolveMerchantOptions } from './resolve';
+import { resolveBestMerchant, type EmbedFn, type ResolveMerchantOptions } from './resolve';
 import { extractMerchantCandidateSpans } from './spans';
 
 export interface EnrichSmsMerchantOptions extends ResolveMerchantOptions {
@@ -39,6 +39,11 @@ export async function enrichSmsMerchant(
   if (parsed.kind !== 'expense') return passthrough(parsed);
   if (!isAiGateOpen(options)) return passthrough(parsed);
 
+  // Confident rule merchants stay as-is — never fuzzy-upgrade them.
+  if (!isLowConfidenceMerchant(parsed.merchant)) {
+    return passthrough(parsed);
+  }
+
   const expenses = options.expenses ?? [];
   const resolveOpts: ResolveMerchantOptions = {
     embed: options.embed,
@@ -49,22 +54,6 @@ export async function enrichSmsMerchant(
     signal: options.signal,
     maxMerchants: options.maxMerchants,
   };
-
-  // High-confidence rules merchant: still allow a cheap fuzzy upgrade to a known name.
-  if (!isLowConfidenceMerchant(parsed.merchant) && parsed.merchant) {
-    const upgraded = await resolveMerchant(parsed.merchant, expenses, resolveOpts);
-    if (upgraded.merchant && upgraded.source === 'fuzzy' && upgraded.score >= 0.98) {
-      if (upgraded.merchant.toLowerCase() !== parsed.merchant.toLowerCase()) {
-        return {
-          ...parsed,
-          merchant: upgraded.merchant,
-          merchantFromAi: true,
-          confidence: Math.min(0.95, parsed.confidence + 0.02),
-        };
-      }
-    }
-    return passthrough(parsed);
-  }
 
   const candidates: string[] = [];
   if (parsed.merchant?.trim()) candidates.push(parsed.merchant.trim());
@@ -77,7 +66,7 @@ export async function enrichSmsMerchant(
     ...parsed,
     merchant: best.merchant,
     merchantFromAi: true,
-    confidence: Math.min(0.95, (parsed.merchant ? parsed.confidence : parsed.confidence + 0.08)),
+    confidence: Math.min(0.95, parsed.merchant ? parsed.confidence : parsed.confidence + 0.08),
   };
 }
 

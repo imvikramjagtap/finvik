@@ -10,7 +10,10 @@ export { isLowConfidenceMerchant } from './lowConfidence';
 export {
   resolveMerchant,
   resolveBestMerchant,
+  ensureMerchantEmbeddings,
   DEFAULT_EMBEDDING_THRESHOLD,
+  SHORT_BRAND_EMBEDDING_THRESHOLD,
+  SHORT_BRAND_MAX_LEN,
 } from './resolve';
 export type { EmbedFn, ResolveMerchantOptions } from './resolve';
 export {

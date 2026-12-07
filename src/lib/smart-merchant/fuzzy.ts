@@ -29,14 +29,29 @@ function levenshtein(a: string, b: string): number {
   return prev[b.length] ?? 0;
 }
 
+const MIN_CONTAINMENT_LEN = 5;
+const MIN_CONTAINMENT_RATIO = 0.75;
+
+/** Token-boundary containment: shorter must appear as whole word(s) in longer. */
+function hasTokenBoundaryContainment(shorter: string, longer: string): boolean {
+  if (!shorter || !longer || shorter.length < MIN_CONTAINMENT_LEN) return false;
+  if (shorter.length / longer.length < MIN_CONTAINMENT_RATIO) return false;
+  const re = new RegExp(`(?:^|\\s)${escapeRegExp(shorter)}(?:\\s|$)`);
+  return re.test(longer);
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function pairSimilarity(left: string, right: string): number {
   if (!left || !right) return 0;
   if (left === right) return 1;
 
-  if (left.length >= 4 && right.includes(left)) {
+  if (left.length <= right.length && hasTokenBoundaryContainment(left, right)) {
     return 0.94;
   }
-  if (right.length >= 4 && left.includes(right)) {
+  if (right.length < left.length && hasTokenBoundaryContainment(right, left)) {
     return 0.92;
   }
 

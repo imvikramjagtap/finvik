@@ -78,6 +78,23 @@ describe('embeddingCache', () => {
     expect(decodeMerchantVector(cache, 'zomato')).toHaveLength(3);
   });
 
+  it('invalidates format-2 payloads missing merchants', () => {
+    localStorage.setItem(
+      EMBEDDING_CACHE_KEY,
+      JSON.stringify({
+        format: 2,
+        revision: assetManifest.revision,
+        expenses: { exp1: __embeddingCodec.float32ToBase64([1, 0, 0]) },
+        seeds: {},
+      })
+    );
+    const next = readEmbeddingCache();
+    expect(next.format).toBe(EMBEDDING_CACHE_FORMAT);
+    expect(next.expenses).toEqual({});
+    expect(next.merchants).toEqual({});
+    expect(localStorage.getItem(EMBEDDING_CACHE_KEY)).toBeNull();
+  });
+
   it('clearEmbeddingCache and clearOnDeviceAiCaches remove the key', async () => {
     setCachedExpenseVectors({ exp1: [1, 2, 3] });
     expect(localStorage.getItem(EMBEDDING_CACHE_KEY)).toBeTruthy();

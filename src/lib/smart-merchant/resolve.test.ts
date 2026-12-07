@@ -3,8 +3,14 @@ import type { Expense } from '@/types';
 import { l2Normalize } from '@/lib/smart-category/similarity';
 import { clearEmbeddingCache } from '@/lib/smart-category/embeddingCache';
 import { setOnDeviceAiEnabled } from '@/lib/ai/preference';
-import { buildKnownMerchants } from './knownMerchants';
-import { resolveBestMerchant, resolveMerchant } from './resolve';
+import { buildKnownMerchants, MAX_KNOWN_MERCHANTS } from './knownMerchants';
+import {
+  ensureMerchantEmbeddings,
+  resolveBestMerchant,
+  resolveMerchant,
+  SHORT_BRAND_EMBEDDING_THRESHOLD,
+} from './resolve';
+import { readEmbeddingCache } from '@/lib/smart-category/embeddingCache';
 
 const zomato = l2Normalize([1, 0.02, 0]);
 const swiggy = l2Normalize([0.02, 1, 0]);
@@ -114,5 +120,70 @@ describe('resolveMerchant', () => {
     });
     expect(hit.merchant).toBe('Swiggy');
     expect(hit.source).toBe('fuzzy');
+  });
+
+  it('caps known merchants at MAX_KNOWN_MERCHANTS', () => {
+    const expenses = Array.from({ length: MAX_KNOWN_MERCHANTS + 40 }, (_, i) =>
+      expense({
+        id: `e${i}`,
+        description: `Shop ${i}`,
+        merchant: `Shop ${i}`,
+      })
+    );
+    const known = buildKnownMerchants(expenses);
+    expect(known).toHaveLength(MAX_KNOWN_MERCHANTS);
+    expect(known[0]?.name).toBe('Shop 0');
+  });
+
+  it('applies a stricter embedding cut for short brand candidates', async () => {
+    const expenses = [expense({ id: '1', description: 'Uber', merchant: 'Uber' })];
+    // ~0.71 cosine clears the default 0.72 floor barely fails it; stays under short-brand 0.82.
+    const mid = l2Normalize([0.7, 0.7, 0]);
+    const uber = l2Normalize([1, 0, 0]);
+    const embed = async (texts: string[]) =>
+      texts.map(text => (/uber/i.test(text) ? uber : mid));
+
+    const hit = await resolveMerchant('Lyft', expenses, {
+      embed,
+      aiReady: true,
+      fuzzyThreshold: 0.99,
+      embeddingThreshold: 0.7,
+    });
+    expect(SHORT_BRAND_EMBEDDING_THRESHOLD).toBeGreaterThan(0.72);
+    expect(hit.merchant).toBeNull();
+  });
+
+  it('ensureMerchantEmbeddings writes only when new vectors appear', async () => {
+    const known = [{ name: 'Zomato', key: 'zomato' }];
+    const embed = vi.fn(async () => [zomato]);
+
+    await ensureMerchantEmbeddings(known, embed);
+    expect(embed).toHaveBeenCalledTimes(1);
+    expect(Object.keys(readEmbeddingCache().merchants)).toEqual(['zomato']);
+
+    embed.mockClear();
+    await ensureMerchantEmbeddings(known, embed);
+    expect(embed).not.toHaveBeenCalled();
+  });
+
+  it('hoists merchant embeddings once across resolveBestMerchant candidates', async () => {
+    const expenses = [
+      expense({ id: '1', description: 'Zomato', merchant: 'Zomato' }),
+      expense({ id: '2', description: 'Swiggy', merchant: 'Swiggy' }),
+    ];
+    const embed = vi.fn(fakeEmbed({ Zomato: zomato, Swiggy: swiggy, alpha: other, beta: other }));
+    await resolveBestMerchant(['alpha mystery', 'beta mystery'], expenses, {
+      embed,
+      aiReady: true,
+      fuzzyThreshold: 0.99,
+      embeddingThreshold: 0.99,
+    });
+    // Known merchants embedded once (batched), plus one query embed per unresolved candidate.
+    const knownEmbedCalls = embed.mock.calls.filter(
+      call =>
+        Array.isArray(call[0]) &&
+        call[0].some((t: string) => /zomato|swiggy/i.test(t))
+    );
+    expect(knownEmbedCalls.length).toBe(1);
   });
 });
