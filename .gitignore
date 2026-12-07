@@ -38,3 +38,9 @@ brag-output*/
 # Agent skills (local only)
 .agents/
 skills-lock.json
+
+# On-device AI model + ORT WASM (fetched/copied at build time)
+public/models/**
+!public/models/.gitkeep
+public/onnx/**
+!public/onnx/.gitkeep

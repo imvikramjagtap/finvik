@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "fetch-ai-assets": "node scripts/fetch-ai-assets.mjs",
+    "prebuild": "npm run fetch-ai-assets",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "typecheck": "tsc -b --pretty false",
@@ -15,6 +17,7 @@
   "dependencies": {
     "@fontsource/inter": "^5.3.1",
     "@hookform/resolvers": "^5.4.0",
+    "@huggingface/transformers": "^4.3.2",
     "@vercel/analytics": "^2.0.1",
     "clsx": "^2.1.1",
     "driver.js": "^1.4.0",
