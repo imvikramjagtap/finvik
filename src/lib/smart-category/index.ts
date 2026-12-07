@@ -38,3 +38,5 @@ export type { AiCategoryStats } from './stats';
 export { suggestSmartCategory, AI_OVERRIDE_HISTORY_MIN, HISTORY_CONFIDENCE } from './suggest';
 export type { EmbedFn, SuggestSmartCategoryOptions } from './suggest';
 export type { SmartCategorySuggestion, CategorySuggestionSource } from './types';
+export { applyAiCategoryPick } from './applyAiPick';
+export type { AiPickState } from './applyAiPick';

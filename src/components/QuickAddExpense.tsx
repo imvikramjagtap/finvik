@@ -12,6 +12,7 @@ import { ScanReceiptPanel } from '@/components/smart-entry/ScanReceiptPanel';
 import { AutoFilledBadge } from '@/components/smart-entry/AutoFilledBadge';
 import { SuggestedBadge } from '@/components/smart-entry/SuggestedBadge';
 import {
+  applyAiCategoryPick,
   recordAiSuggestionOutcome,
   recordAiSuggestionShown,
   suggestSmartCategory,
@@ -67,7 +68,8 @@ export function QuickAddExpense() {
   const [categorySuggestion, setCategorySuggestion] = useState<SmartCategorySuggestion | null>(null);
   const [categoryTouched, setCategoryTouched] = useState(false);
   const categoryTouchedRef = useRef(false);
-  /** Category id we auto-selected (rules or AI); cleared when suggestion goes away. */
+  const selectedCategoryIdRef = useRef('');
+  /** AI auto-picked category id; cleared when suggestion goes away. */
   const autoPickedCategoryIdRef = useRef<string | null>(null);
   /** AI suggestion was shown this draft; stats recorded only on save. */
   const aiPresentedRef = useRef(false);
@@ -118,6 +120,10 @@ export function QuickAddExpense() {
   }, [categoryTouched]);
 
   useEffect(() => {
+    selectedCategoryIdRef.current = selectedCategoryId;
+  }, [selectedCategoryId]);
+
+  useEffect(() => {
     // AI path only. Keyword/history stay sync via suggestCategory (applySmartDraft / AI-off).
     if (smartPanel) return;
     if (!getOnDeviceAiEnabled()) return;
@@ -130,58 +136,63 @@ export function QuickAddExpense() {
     const abort = new AbortController();
     categorySuggestAbort.current = abort;
 
-    const clearStaleAutoPick = () => {
-      setCategorySuggestion(null);
-      if (!categoryTouchedRef.current && autoPickedCategoryIdRef.current) {
-        setSelectedCategoryId(prev =>
-          prev === autoPickedCategoryIdRef.current ? '' : prev
-        );
-        autoPickedCategoryIdRef.current = null;
+    let timeoutId: number | undefined;
+    let cancelled = false;
+
+    const applyPick = (result: SmartCategorySuggestion | null) => {
+      const resolved = applyAiCategoryPick(
+        {
+          selectedCategoryId: selectedCategoryIdRef.current,
+          suggestion: null,
+          autoPickedCategoryId: autoPickedCategoryIdRef.current,
+          categoryTouched: categoryTouchedRef.current,
+        },
+        result
+      );
+      autoPickedCategoryIdRef.current = resolved.autoPickedCategoryId;
+      selectedCategoryIdRef.current = resolved.selectedCategoryId;
+      setSelectedCategoryId(resolved.selectedCategoryId);
+      setCategorySuggestion(resolved.suggestion);
+      if (resolved.suggestion?.fromAi) {
+        aiPresentedRef.current = true;
+        if (fromSmartEntry && !categoryTouchedRef.current) {
+          setAutoFields(fields => new Set([...fields, 'category']));
+        }
       }
     };
 
-    const handle = window.setTimeout(() => {
-      void (async () => {
-        if (!suggestionQuery) {
-          if (categorySuggestReq.current !== reqId) return;
-          clearStaleAutoPick();
-          return;
-        }
+    void (async () => {
+      const aiReady = await isOnDeviceAiReady();
+      if (!aiReady || cancelled || abort.signal.aborted || categorySuggestReq.current !== reqId) {
+        return;
+      }
 
-        const aiReady = await isOnDeviceAiReady();
-        if (!aiReady || abort.signal.aborted || categorySuggestReq.current !== reqId) return;
-
-        try {
-          const result = await suggestSmartCategory(suggestionQuery, categories, expenses, {
-            aiReady: true,
-            signal: abort.signal,
-          });
-          if (abort.signal.aborted || categorySuggestReq.current !== reqId) return;
-
-          if (!result.fromAi || !result.categoryId) {
-            clearStaleAutoPick();
+      timeoutId = window.setTimeout(() => {
+        void (async () => {
+          if (!suggestionQuery) {
+            if (categorySuggestReq.current !== reqId) return;
+            applyPick(null);
             return;
           }
 
-          setCategorySuggestion(result);
-          aiPresentedRef.current = true;
-
-          if (!categoryTouchedRef.current) {
-            setSelectedCategoryId(result.categoryId);
-            autoPickedCategoryIdRef.current = result.categoryId;
-            if (fromSmartEntry) {
-              setAutoFields(prev => new Set([...prev, 'category']));
-            }
+          try {
+            const result = await suggestSmartCategory(suggestionQuery, categories, expenses, {
+              aiReady: true,
+              signal: abort.signal,
+            });
+            if (abort.signal.aborted || categorySuggestReq.current !== reqId) return;
+            applyPick(result.fromAi && result.categoryId ? result : null);
+          } catch (err) {
+            if (err instanceof Error && err.name === 'AbortError') return;
+            if (categorySuggestReq.current !== reqId) return;
           }
-        } catch (err) {
-          if (err instanceof Error && err.name === 'AbortError') return;
-          if (categorySuggestReq.current !== reqId) return;
-        }
-      })();
-    }, 320);
+        })();
+      }, 320);
+    })();
 
     return () => {
-      window.clearTimeout(handle);
+      cancelled = true;
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
       categorySuggestReq.current += 1;
       abort.abort();
     };

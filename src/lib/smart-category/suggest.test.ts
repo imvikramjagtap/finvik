@@ -3,7 +3,7 @@ import { DEFAULT_CATEGORIES } from '@/lib/storage';
 import type { Expense } from '@/types';
 import { l2Normalize } from './similarity';
 import { suggestSmartCategory } from './suggest';
-import { clearEmbeddingCache } from './embeddingCache';
+import { clearEmbeddingCache, readEmbeddingCache } from './embeddingCache';
 import { setOnDeviceAiEnabled } from '@/lib/ai/preference';
 
 const dining = l2Normalize([1, 0.05, 0]);
@@ -185,5 +185,48 @@ describe('suggestSmartCategory precedence', () => {
       confidence: 0,
       fromAi: false,
     });
+  });
+
+  it('honours AbortSignal during embedding', async () => {
+    const controller = new AbortController();
+    const embed = async () => {
+      controller.abort();
+      const err = new Error('Aborted');
+      err.name = 'AbortError';
+      throw err;
+    };
+    await expect(
+      suggestSmartCategory('airport taxi', DEFAULT_CATEGORIES, [], {
+        embed,
+        aiReady: true,
+        signal: controller.signal,
+      })
+    ).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('caps history embeddings to maxHistory', async () => {
+    clearEmbeddingCache();
+    const expenses = Array.from({ length: 12 }, (_, i) =>
+      expense({
+        id: `e${i}`,
+        description: `Shop ${i}`,
+        categoryId: 'cat_8',
+      })
+    );
+    const embed = async (texts: string[]) => texts.map(() => l2Normalize([1, 0, 0]));
+
+    await suggestSmartCategory('Shop 0', DEFAULT_CATEGORIES, expenses, {
+      embed,
+      aiReady: true,
+      maxHistory: 3,
+      similarityThreshold: 0.1,
+      minConfidence: 0.1,
+      seedMinConfidence: 0.99,
+    });
+
+    const cached = readEmbeddingCache();
+    expect(Object.keys(cached.expenses).length).toBeLessThanOrEqual(3);
+    expect(cached.expenses.e0).toBeTruthy();
+    expect(cached.expenses.e11).toBeUndefined();
   });
 });

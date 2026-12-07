@@ -89,12 +89,9 @@ describe('QuickAddExpense smart entry', () => {
       'HDFC Bank: Rs.320.00 debited from a/c XX4321 on 05-12-26 to VPA swiggy@okhdfcbank. Avl bal Rs.25,430.12';
     await openPasteAndFill(user, swiggySms);
 
-    await waitFor(() => {
-      expect(screen.getByText(/review & edit before saving/i)).toBeTruthy();
-    });
-
-    const categorySelect = screen.getByDisplayValue(/dining out/i);
-    expect(categorySelect).toBeTruthy();
+    // Sync path: category is present as soon as the review step mounts (no 320ms AI wait).
+    expect(screen.getByText(/review & edit before saving/i)).toBeTruthy();
+    expect(screen.getByDisplayValue(/dining out/i)).toBeTruthy();
     expect(screen.queryByText(/^suggested$/i)).toBeNull();
   });
 
@@ -110,7 +107,6 @@ describe('QuickAddExpense smart entry', () => {
 
     expect(await screen.findByText(/which category does it fit/i)).toBeTruthy();
     expect(screen.queryByText(/^suggested$/i)).toBeNull();
-    const selected = document.querySelector('.bg-violet-600');
-    expect(selected).toBeNull();
+    expect(document.querySelector('.bg-violet-600')).toBeNull();
   });
 });
