@@ -94,12 +94,11 @@ export default function AskPage() {
     setReloading(true);
     try {
       await clientRef.current.recoverEngine();
-      setTurns(prev =>
-        prev.map(t => (t.recoverable ? { ...t, recoverable: false } : t))
-      );
-    } catch (err) {
-      const message = formatAskFailureMessage(err);
-      setStatus({ state: 'error', message });
+      if (clientRef.current.getStatus().state === 'ready') {
+        setTurns(prev =>
+          prev.map(t => (t.recoverable ? { ...t, recoverable: false } : t))
+        );
+      }
     } finally {
       if (mountedRef.current) setReloading(false);
     }

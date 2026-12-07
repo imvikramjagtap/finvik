@@ -210,7 +210,7 @@ describe('AskFinvikClient', () => {
     expect(getAskFinvikClient()).toBe(getAskFinvikClient());
   });
 
-  it('tears down, recreates from cache, and retries once on device-lost errors', async () => {
+  it('tears down, recreates from cache, and retries once on device-lost errors before any token', async () => {
     hasModelInCache.mockResolvedValue(true);
     const client = new AskFinvikClient();
     await client.enable();
@@ -219,8 +219,8 @@ describe('AskFinvikClient', () => {
 
     createStream
       .mockImplementationOnce(async function* () {
-        yield { choices: [{ delta: { content: '' } }] };
         throw new Error('The current Object has already been disposed');
+        yield { choices: [{ delta: { content: 'unreachable' } }] };
       })
       .mockImplementationOnce(async function* () {
         yield { choices: [{ delta: { content: 'recovered' } }] };
@@ -239,14 +239,38 @@ describe('AskFinvikClient', () => {
     expect(unload).toHaveBeenCalled();
   });
 
+  it('does not auto-retry after mid-stream device loss (avoids appending a second answer)', async () => {
+    hasModelInCache.mockResolvedValue(true);
+    const client = new AskFinvikClient();
+    await client.enable();
+
+    createStream.mockImplementationOnce(async function* () {
+      yield { choices: [{ delta: { content: 'partial' } }] };
+      throw new Error('The current Object has already been disposed');
+    });
+
+    const parts: string[] = [];
+    await expect(async () => {
+      for await (const t of client.chatStream([{ role: 'user', content: 'hi' }])) {
+        parts.push(t);
+      }
+    }).rejects.toThrow(/GPU connection|Reload the model/i);
+
+    expect(parts.join('')).toBe('partial');
+    expect(CreateWebWorkerMLCEngine).toHaveBeenCalledTimes(1);
+    expect(client.getStatus().state).toBe('error');
+    expect(MockWorker.instances.every(w => w.terminated)).toBe(true);
+  });
+
   it('shows a friendly error and does not reuse the engine after a failed retry', async () => {
+    hasModelInCache.mockResolvedValue(true);
     const client = new AskFinvikClient();
     await client.enable();
     const disposed = new Error('The current Object has already been disposed');
 
     createStream.mockImplementation(async function* () {
-      yield { choices: [{ delta: { content: '' } }] };
       throw disposed;
+      yield { choices: [{ delta: { content: 'unreachable' } }] };
     });
 
     await expect(async () => {
@@ -259,24 +283,58 @@ describe('AskFinvikClient', () => {
     expect(CreateWebWorkerMLCEngine).toHaveBeenCalledTimes(2);
     expect(client.getStatus().state).toBe('error');
     expect(MockWorker.instances.every(w => w.terminated)).toBe(true);
-
-    await expect(async () => {
-      const iter = client.chatStream([{ role: 'user', content: 'again' }]);
-      for await (const chunk of iter) {
-        expect(chunk).toBeDefined();
-      }
-    }).rejects.toThrow();
   });
 
-  it('reinitializes lazily after visibilitychange marks the device stale', async () => {
+  it('does not reinit after a short visibility hide', async () => {
+    hasModelInCache.mockResolvedValue(true);
+    const client = new AskFinvikClient();
+    await client.enable();
+    expect(CreateWebWorkerMLCEngine).toHaveBeenCalledTimes(1);
+
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'hidden',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'visible',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    createStream.mockImplementation(async function* () {
+      yield { choices: [{ delta: { content: 'ok' } }] };
+    });
+
+    const parts: string[] = [];
+    for await (const t of client.chatStream([{ role: 'user', content: 'hi' }])) {
+      parts.push(t);
+    }
+
+    expect(parts.join('')).toBe('ok');
+    expect(CreateWebWorkerMLCEngine).toHaveBeenCalledTimes(1);
+    expect(client.getStatus()).toEqual({ state: 'ready' });
+  });
+
+  it('reinitializes lazily after a long visibility hide', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    hasModelInCache.mockResolvedValue(true);
     const client = new AskFinvikClient();
     await client.enable();
     expect(CreateWebWorkerMLCEngine).toHaveBeenCalledTimes(1);
     const firstWorker = MockWorker.instances[0];
 
+    const { ASK_VISIBILITY_STALE_MS } = await import('./recovery');
+
     Object.defineProperty(document, 'visibilityState', {
       configurable: true,
       get: () => 'hidden',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(ASK_VISIBILITY_STALE_MS + 1);
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'visible',
     });
     document.dispatchEvent(new Event('visibilitychange'));
 
@@ -293,14 +351,117 @@ describe('AskFinvikClient', () => {
     expect(CreateWebWorkerMLCEngine).toHaveBeenCalledTimes(2);
     expect(firstWorker.terminated).toBe(true);
     expect(client.getStatus()).toEqual({ state: 'ready' });
+    vi.useRealTimers();
+  });
 
-    Object.defineProperty(document, 'visibilityState', {
-      configurable: true,
-      get: () => 'visible',
+  it('refuses recover when the model is not in cache (no silent re-download)', async () => {
+    const client = new AskFinvikClient();
+    await client.enable();
+    hasModelInCache.mockResolvedValue(false);
+    CreateWebWorkerMLCEngine.mockClear();
+
+    await client.recoverEngine();
+    expect(CreateWebWorkerMLCEngine).not.toHaveBeenCalled();
+    expect(client.getStatus().state).toBe('error');
+    expect(client.getStatus()).toMatchObject({
+      message: expect.stringMatching(/Settings|cache/i),
     });
   });
 
+  it('honours Stop during recover and does not start a new stream', async () => {
+    hasModelInCache.mockResolvedValue(true);
+    const client = new AskFinvikClient();
+    await client.enable();
+
+    let releaseRecover: (() => void) | undefined;
+    const recoverGate = new Promise<void>(resolve => {
+      releaseRecover = resolve;
+    });
+
+    createStream.mockImplementationOnce(async function* () {
+      throw new Error('The current Object has already been disposed');
+      yield { choices: [{ delta: { content: 'unreachable' } }] };
+    });
+
+    CreateWebWorkerMLCEngine.mockImplementationOnce(
+      async (_worker: Worker, _model: string, config?: {
+        initProgressCallback?: (report: {
+          progress: number;
+          text: string;
+          timeElapsed: number;
+        }) => void;
+      }) => {
+        await recoverGate;
+        config?.initProgressCallback?.({
+          progress: 1,
+          text: 'Finish loading',
+          timeElapsed: 1,
+        });
+        return {
+          chat: { completions: { create: createStream } },
+          interruptGenerate,
+          unload,
+        };
+      }
+    );
+
+    createStream.mockImplementationOnce(async function* () {
+      yield { choices: [{ delta: { content: 'should-not-appear' } }] };
+    });
+
+    const parts: string[] = [];
+    const run = (async () => {
+      for await (const t of client.chatStream([{ role: 'user', content: 'hi' }])) {
+        parts.push(t);
+      }
+    })();
+
+    await vi.waitFor(() => expect(CreateWebWorkerMLCEngine).toHaveBeenCalledTimes(2));
+    client.stopGeneration();
+    releaseRecover?.();
+    await run;
+    expect(parts).toEqual([]);
+    expect(client.getStatus().state).not.toBe('error');
+  });
+
+  it('honours Stop during retry without flipping to error', async () => {
+    hasModelInCache.mockResolvedValue(true);
+    const client = new AskFinvikClient();
+    await client.enable();
+
+    let releaseRetry: (() => void) | undefined;
+    const retryGate = new Promise<void>(resolve => {
+      releaseRetry = resolve;
+    });
+
+    createStream
+      .mockImplementationOnce(async function* () {
+        throw new Error('The current Object has already been disposed');
+        yield { choices: [{ delta: { content: 'unreachable' } }] };
+      })
+      .mockImplementationOnce(async function* () {
+        yield { choices: [{ delta: { content: 'retry-' } }] };
+        await retryGate;
+        yield { choices: [{ delta: { content: 'more' } }] };
+      });
+
+    const parts: string[] = [];
+    const run = (async () => {
+      for await (const t of client.chatStream([{ role: 'user', content: 'hi' }])) {
+        parts.push(t);
+      }
+    })();
+
+    await vi.waitFor(() => expect(parts).toEqual(['retry-']));
+    client.stopGeneration();
+    releaseRetry?.();
+    await run;
+    expect(parts.join('')).toBe('retry-');
+    expect(client.getStatus().state).toBe('ready');
+  });
+
   it('stops a stale stream from yielding after the engine is torn down', async () => {
+    hasModelInCache.mockResolvedValue(true);
     const client = new AskFinvikClient();
     await client.enable();
 
@@ -329,6 +490,7 @@ describe('AskFinvikClient', () => {
     expect(parts.join('')).toBe('partial');
   });
 });
+
 
 describe('Ask finvik off parity', () => {
   it('does not load WebLLM while the toggle key is absent', () => {

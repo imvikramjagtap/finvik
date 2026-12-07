@@ -2,23 +2,14 @@
 export const ASK_DEVICE_LOST_MESSAGE =
   'The on-device model lost its GPU connection (often after the tab was in the background). Reload the model from cache and try again.';
 
-const DEVICE_LOST_PATTERNS: RegExp[] = [
-  /mapAsync/i,
-  /external Instance reference no longer exists/i,
-  /already been disposed/i,
-  /Object has already been disposed/i,
-  /GPUDevice\.lost/i,
-  /GPU device.*lost/i,
-  /device lost/i,
-  /Device was lost/i,
-  /WebGPU.*lost/i,
-  /Instance reference/i,
-  /GPUBuffer/i,
-];
+export const ASK_CACHE_MISSING_MESSAGE =
+  'The chat model is no longer in this browser’s cache. Open Settings to download Ask finvik again.';
+
+/** How long the tab must stay hidden before the next question lazily reloads the engine. */
+export const ASK_VISIBILITY_STALE_MS = 3 * 60 * 1000;
 
 export function errorText(err: unknown): string {
   if (err instanceof Error) {
-    // Keep AbortError / DOMException names — they help pattern matching.
     if (err.name && err.name !== 'Error') {
       return `${err.name}: ${err.message}`;
     }
@@ -27,27 +18,30 @@ export function errorText(err: unknown): string {
   return String(err);
 }
 
-/**
- * Detects WebGPU device-lost / disposed-engine failures that mean the
- * current MLC engine and worker must be torn down and recreated.
- */
+function isAbortError(err: unknown, text: string): boolean {
+  if (err instanceof DOMException && err.name === 'AbortError') return true;
+  if (err instanceof Error && err.name === 'AbortError') return true;
+  return /AbortError/i.test(text);
+}
+
+/** True when the engine/worker must be torn down (disposed object or lost WebGPU device). */
 export function isDeviceLostOrDisposedError(err: unknown): boolean {
   const text = errorText(err);
   if (!text) return false;
 
-  if (err instanceof DOMException && err.name === 'AbortError') {
-    if (/mapAsync|GPUBuffer|Instance reference|disposed/i.test(text)) {
-      return true;
-    }
+  if (/already been disposed|Object has already been disposed/i.test(text)) {
+    return true;
   }
 
-  if (err instanceof Error && /AbortError/i.test(err.name)) {
-    if (/mapAsync|GPUBuffer|Instance reference|disposed/i.test(text)) {
-      return true;
-    }
+  if (/GPUDevice\.lost|GPU device.*lost|Device was lost|device lost|WebGPU.*lost/i.test(text)) {
+    return true;
   }
 
-  return DEVICE_LOST_PATTERNS.some(pattern => pattern.test(text));
+  if (isAbortError(err, text) && /mapAsync|Instance reference/i.test(text)) {
+    return true;
+  }
+
+  return false;
 }
 
 /** Prefer a friendly message for device-lost; otherwise keep the original text. */

@@ -7,7 +7,9 @@ import {
 } from './paths';
 import { getAskFinvikEnabled, setAskFinvikEnabled } from './preference';
 import {
+  ASK_CACHE_MISSING_MESSAGE,
   ASK_DEVICE_LOST_MESSAGE,
+  ASK_VISIBILITY_STALE_MS,
   formatAskFailureMessage,
   isDeviceLostOrDisposedError,
 } from './recovery';
@@ -36,8 +38,8 @@ export class AskFinvikClient {
   private generationId = 0;
   private activeToken = 0;
   private webllmLoaded = false;
-  /** Set when the tab may have lost the GPU while hidden; cleared on reinit. */
   private deviceMayBeStale = false;
+  private hiddenAt: number | null = null;
   private visibilityBound = false;
 
   getStatus(): AskStatus {
@@ -64,7 +66,14 @@ export class AskFinvikClient {
   private onVisibilityChange = (): void => {
     if (typeof document === 'undefined') return;
     if (document.visibilityState === 'hidden' && this.engine) {
-      this.deviceMayBeStale = true;
+      this.hiddenAt = Date.now();
+      return;
+    }
+    if (document.visibilityState === 'visible' && this.hiddenAt != null) {
+      if (Date.now() - this.hiddenAt >= ASK_VISIBILITY_STALE_MS) {
+        this.deviceMayBeStale = true;
+      }
+      this.hiddenAt = null;
     }
   };
 
@@ -80,10 +89,6 @@ export class AskFinvikClient {
     this.visibilityBound = false;
   }
 
-  /**
-   * Drop engine + worker references so a disposed instance is never reused.
-   * In-flight streams stop via the engine identity check in streamOnce.
-   */
   private teardown(): void {
     this.activeToken = 0;
     const engine = this.engine;
@@ -92,7 +97,7 @@ export class AskFinvikClient {
       try {
         engine.interruptGenerate?.();
       } catch {
-        // disposed engines may throw here
+        /* ignore */
       }
       void engine.unload().catch(() => undefined);
     }
@@ -108,17 +113,23 @@ export class AskFinvikClient {
       const webllm = await import('@mlc-ai/web-llm');
       await webllm.deleteModelAllInfoInCache(ASK_MODEL_ID, getAskAppConfig());
     } catch {
-      // best-effort
+      /* best-effort */
     }
   }
 
-  /**
-   * Tear down a dead engine and load a fresh one from Cache Storage
-   * (no full re-download when the model is already cached).
-   */
+  private failRecover(message: string): void {
+    this.teardown();
+    this.unbindVisibility();
+    this.deviceMayBeStale = false;
+    this.hiddenAt = null;
+    this.setStatus({ state: 'error', message });
+  }
+
+  /** Tear down a dead engine and reload from Cache Storage when the model is still cached. */
   async recoverEngine(): Promise<void> {
     this.enablePromise = null;
     this.deviceMayBeStale = false;
+    this.hiddenAt = null;
     this.teardown();
     this.setStatus({ state: 'loading' });
     await this.enable({ recover: true });
@@ -165,11 +176,16 @@ export class AskFinvikClient {
         if (this.status.state === 'off') return;
 
         const appConfig = getAskAppConfig();
-        let cached = Boolean(options?.recover);
+        let cached = false;
         try {
-          cached = cached || (await webllm.hasModelInCache(ASK_MODEL_ID, appConfig));
+          cached = await webllm.hasModelInCache(ASK_MODEL_ID, appConfig);
         } catch {
-          cached = Boolean(options?.recover);
+          cached = false;
+        }
+
+        if (options?.recover && !cached) {
+          this.failRecover(ASK_CACHE_MISSING_MESSAGE);
+          return;
         }
 
         if (cached) {
@@ -179,7 +195,6 @@ export class AskFinvikClient {
         const fraction = createFractionProgress(total);
         let bytesDone = cached;
 
-        // Always start from a clean worker; never attach to a disposed one.
         if (this.worker || this.engine) {
           this.teardown();
           if (cached) this.setStatus({ state: 'loading' });
@@ -224,6 +239,7 @@ export class AskFinvikClient {
           return;
         }
         this.deviceMayBeStale = false;
+        this.hiddenAt = null;
         this.bindVisibility();
         this.setStatus({ state: 'ready' });
       } catch (err) {
@@ -237,9 +253,7 @@ export class AskFinvikClient {
         if (!options?.recover) {
           setAskFinvikEnabled(false);
         }
-        this.teardown();
-        this.unbindVisibility();
-        this.setStatus({ state: 'error', message });
+        this.failRecover(message);
       } finally {
         this.enablePromise = null;
       }
@@ -251,6 +265,7 @@ export class AskFinvikClient {
   async cancel(): Promise<void> {
     this.enablePromise = null;
     this.deviceMayBeStale = false;
+    this.hiddenAt = null;
     this.stopGeneration();
     this.teardown();
     this.unbindVisibility();
@@ -270,7 +285,7 @@ export class AskFinvikClient {
     try {
       this.engine?.interruptGenerate?.();
     } catch {
-      // ignore disposed / interrupt races
+      /* ignore */
     }
   }
 
@@ -285,10 +300,7 @@ export class AskFinvikClient {
     }
 
     const needsRecover =
-      this.deviceMayBeStale ||
-      !this.engine ||
-      state === 'error' ||
-      (state === 'ready' && !this.engine);
+      this.deviceMayBeStale || !this.engine || state === 'error';
 
     if (needsRecover) {
       await this.recoverEngine();
@@ -321,7 +333,6 @@ export class AskFinvikClient {
 
     for await (const chunk of stream) {
       if (token !== this.generationId) break;
-      // Engine was torn down mid-stream (recover / cancel / unmount).
       if (!this.engine || this.engine !== engine) break;
       const delta = chunk.choices?.[0]?.delta?.content;
       if (delta) yield delta;
@@ -329,31 +340,40 @@ export class AskFinvikClient {
   }
 
   async *chatStream(messages: AskChatMessage[]): AsyncGenerator<string> {
-    await this.ensureEngineForChat();
-
-    let token = ++this.generationId;
+    const token = ++this.generationId;
     this.activeToken = token;
 
     try {
+      await this.ensureEngineForChat();
+      if (token !== this.generationId) return;
+      this.activeToken = token;
+
+      let yielded = false;
       try {
-        yield* this.streamOnce(messages, token);
+        for await (const delta of this.streamOnce(messages, token)) {
+          yielded = true;
+          yield delta;
+        }
         return;
       } catch (err) {
         if (token !== this.generationId) return;
         if (!isDeviceLostOrDisposedError(err)) throw err;
 
+        if (yielded) {
+          this.failRecover(ASK_DEVICE_LOST_MESSAGE);
+          throw Object.assign(new Error(ASK_DEVICE_LOST_MESSAGE), { cause: err });
+        }
+
         await this.recoverEngine();
         if (token !== this.generationId) return;
-
-        token = ++this.generationId;
         this.activeToken = token;
+
         try {
           yield* this.streamOnce(messages, token);
         } catch (retryErr) {
-          this.teardown();
-          this.unbindVisibility();
+          if (token !== this.generationId) return;
           const message = formatAskFailureMessage(retryErr);
-          this.setStatus({ state: 'error', message });
+          this.failRecover(message);
           throw Object.assign(new Error(message), { cause: retryErr });
         }
       }

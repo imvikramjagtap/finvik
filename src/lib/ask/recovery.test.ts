@@ -34,6 +34,11 @@ describe('isDeviceLostOrDisposedError', () => {
     expect(isDeviceLostOrDisposedError(err)).toBe(true);
   });
 
+  it('rejects bare GPUBuffer / mapAsync without AbortError (e.g. OOM validation)', () => {
+    expect(isDeviceLostOrDisposedError(new Error('GPUBuffer allocation failed'))).toBe(false);
+    expect(isDeviceLostOrDisposedError(new Error('mapAsync rejected: OOM'))).toBe(false);
+  });
+
   it('rejects unrelated failures', () => {
     expect(isDeviceLostOrDisposedError(new Error('Ask finvik is not ready.'))).toBe(false);
     expect(isDeviceLostOrDisposedError(new Error('Network request failed'))).toBe(false);

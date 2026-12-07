@@ -19,7 +19,9 @@ export {
 } from './paths';
 export { maskChatContent } from './mask';
 export {
+  ASK_CACHE_MISSING_MESSAGE,
   ASK_DEVICE_LOST_MESSAGE,
+  ASK_VISIBILITY_STALE_MS,
   formatAskFailureMessage,
   isDeviceLostOrDisposedError,
 } from './recovery';
