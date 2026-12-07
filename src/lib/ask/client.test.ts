@@ -209,6 +209,125 @@ describe('AskFinvikClient', () => {
   it('exposes a shared singleton', () => {
     expect(getAskFinvikClient()).toBe(getAskFinvikClient());
   });
+
+  it('tears down, recreates from cache, and retries once on device-lost errors', async () => {
+    hasModelInCache.mockResolvedValue(true);
+    const client = new AskFinvikClient();
+    await client.enable();
+    expect(CreateWebWorkerMLCEngine).toHaveBeenCalledTimes(1);
+    const firstWorker = MockWorker.instances[0];
+
+    createStream
+      .mockImplementationOnce(async function* () {
+        yield { choices: [{ delta: { content: '' } }] };
+        throw new Error('The current Object has already been disposed');
+      })
+      .mockImplementationOnce(async function* () {
+        yield { choices: [{ delta: { content: 'recovered' } }] };
+      });
+
+    const parts: string[] = [];
+    for await (const t of client.chatStream([{ role: 'user', content: 'hi' }])) {
+      parts.push(t);
+    }
+
+    expect(parts.join('')).toBe('recovered');
+    expect(CreateWebWorkerMLCEngine).toHaveBeenCalledTimes(2);
+    expect(firstWorker.terminated).toBe(true);
+    expect(MockWorker.instances[1]?.terminated).toBe(false);
+    expect(client.getStatus()).toEqual({ state: 'ready' });
+    expect(unload).toHaveBeenCalled();
+  });
+
+  it('shows a friendly error and does not reuse the engine after a failed retry', async () => {
+    const client = new AskFinvikClient();
+    await client.enable();
+    const disposed = new Error('The current Object has already been disposed');
+
+    createStream.mockImplementation(async function* () {
+      yield { choices: [{ delta: { content: '' } }] };
+      throw disposed;
+    });
+
+    await expect(async () => {
+      const iter = client.chatStream([{ role: 'user', content: 'hi' }]);
+      for await (const chunk of iter) {
+        expect(chunk).toBeDefined();
+      }
+    }).rejects.toThrow(/GPU connection|Reload the model/i);
+
+    expect(CreateWebWorkerMLCEngine).toHaveBeenCalledTimes(2);
+    expect(client.getStatus().state).toBe('error');
+    expect(MockWorker.instances.every(w => w.terminated)).toBe(true);
+
+    await expect(async () => {
+      const iter = client.chatStream([{ role: 'user', content: 'again' }]);
+      for await (const chunk of iter) {
+        expect(chunk).toBeDefined();
+      }
+    }).rejects.toThrow();
+  });
+
+  it('reinitializes lazily after visibilitychange marks the device stale', async () => {
+    const client = new AskFinvikClient();
+    await client.enable();
+    expect(CreateWebWorkerMLCEngine).toHaveBeenCalledTimes(1);
+    const firstWorker = MockWorker.instances[0];
+
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'hidden',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    createStream.mockImplementation(async function* () {
+      yield { choices: [{ delta: { content: 'ok' } }] };
+    });
+
+    const parts: string[] = [];
+    for await (const t of client.chatStream([{ role: 'user', content: 'hi' }])) {
+      parts.push(t);
+    }
+
+    expect(parts.join('')).toBe('ok');
+    expect(CreateWebWorkerMLCEngine).toHaveBeenCalledTimes(2);
+    expect(firstWorker.terminated).toBe(true);
+    expect(client.getStatus()).toEqual({ state: 'ready' });
+
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'visible',
+    });
+  });
+
+  it('stops a stale stream from yielding after the engine is torn down', async () => {
+    const client = new AskFinvikClient();
+    await client.enable();
+
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>(resolve => {
+      release = resolve;
+    });
+
+    createStream.mockImplementationOnce(async function* () {
+      yield { choices: [{ delta: { content: 'partial' } }] };
+      await gate;
+      yield { choices: [{ delta: { content: ' stale' } }] };
+    });
+
+    const parts: string[] = [];
+    const run = (async () => {
+      for await (const t of client.chatStream([{ role: 'user', content: 'one' }])) {
+        parts.push(t);
+      }
+    })();
+
+    await vi.waitFor(() => expect(parts).toEqual(['partial']));
+    await client.recoverEngine();
+    release?.();
+    await run;
+    expect(parts.join('')).toBe('partial');
+  });
 });
 
 describe('Ask finvik off parity', () => {
