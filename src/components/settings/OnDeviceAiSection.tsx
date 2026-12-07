@@ -8,6 +8,7 @@ import { clearOnDeviceAiCaches } from '@/lib/ai/cache';
 import { formatBytes } from '@/lib/ai/format';
 import { getOnDeviceAiEnabled, setOnDeviceAiEnabled } from '@/lib/ai/preference';
 import { getAiUnsupportedReason } from '@/lib/ai/support';
+import { formatAiCategoryStats, getAiCategoryStats } from '@/lib/smart-category/stats';
 
 function SectionHeader({
   icon: Icon,
@@ -45,6 +46,8 @@ export default function OnDeviceAiSection() {
   const clientRef = useRef<OnDeviceAiClient | null>(null);
 
   const downloadLabel = formatBytes(assetManifest.totalBytes);
+  const stats = getAiCategoryStats();
+  const statsLabel = formatAiCategoryStats(stats);
 
   useEffect(() => {
     clientRef.current = client;
@@ -240,6 +243,12 @@ export default function OnDeviceAiSection() {
               Remove model
             </button>
           </div>
+        )}
+
+        {(status.state === 'ready' || stats.shown > 0) && (
+          <p className="text-sm text-[hsl(215,20%,55%)]" data-testid="ai-category-stats">
+            {statsLabel}
+          </p>
         )}
 
         {status.state === 'error' && (

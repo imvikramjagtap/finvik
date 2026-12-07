@@ -4,16 +4,30 @@ import { useAppStore } from '@/store/useAppStore';
 import { cn } from '@/lib/utils';
 import { toLocalDateString, localDateDaysAgo } from '@/lib/date';
 import { useMoney } from '@/hooks/useMoney';
-import {
-  parseTransactionSms,
-  suggestCategory,
-  suggestPaymentMode,
-} from '@/lib/smart-entry';
+import { parseTransactionSms, suggestPaymentMode } from '@/lib/smart-entry';
 import type { ParsedReceipt } from '@/lib/smart-entry';
 import type { ExpenseSource } from '@/types';
 import { PasteSmsPanel } from '@/components/smart-entry/PasteSmsPanel';
 import { ScanReceiptPanel } from '@/components/smart-entry/ScanReceiptPanel';
 import { AutoFilledBadge } from '@/components/smart-entry/AutoFilledBadge';
+import { SuggestedBadge } from '@/components/smart-entry/SuggestedBadge';
+import {
+  recordAiSuggestionOutcome,
+  recordAiSuggestionShown,
+  suggestSmartCategory,
+  type SmartCategorySuggestion,
+} from '@/lib/smart-category';
+import { getOnDeviceAiEnabled } from '@/lib/ai/preference';
+
+async function isOnDeviceAiReady(): Promise<boolean> {
+  if (!getOnDeviceAiEnabled()) return false;
+  try {
+    const { getOnDeviceAiClient } = await import('@/lib/ai/client');
+    return getOnDeviceAiClient().getStatus().state === 'ready';
+  } catch {
+    return false;
+  }
+}
 
 type Step = 'AMOUNT' | 'DESCRIPTION' | 'CATEGORY' | 'PAYMENT_MODE' | 'DATE_NOTES';
 
@@ -49,6 +63,12 @@ export function QuickAddExpense() {
   const [isSaving, setIsSaving] = useState(false);
   const [success, setSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [categorySuggestion, setCategorySuggestion] = useState<SmartCategorySuggestion | null>(null);
+  const [categoryTouched, setCategoryTouched] = useState(false);
+  const categoryTouchedRef = useRef(false);
+  const aiSuggestionTrackedRef = useRef(false);
+  const categorySuggestReq = useRef(0);
 
   const recentDescriptions = useMemo(() => {
     const unique = new Set<string>();
@@ -86,6 +106,51 @@ export function QuickAddExpense() {
       descInputRef.current?.focus();
     }
   }, [currentStep, smartPanel]);
+
+  const suggestionQuery = (merchant.trim() || description.trim()).trim();
+
+  useEffect(() => {
+    categoryTouchedRef.current = categoryTouched;
+  }, [categoryTouched]);
+
+  useEffect(() => {
+    if (smartPanel) return;
+    if (currentStep !== 'CATEGORY' && !(fromSmartEntry && currentStep === 'DATE_NOTES')) {
+      return;
+    }
+
+    const reqId = ++categorySuggestReq.current;
+    const handle = window.setTimeout(() => {
+      void (async () => {
+        if (!suggestionQuery) {
+          if (categorySuggestReq.current === reqId) setCategorySuggestion(null);
+          return;
+        }
+        const aiReady = await isOnDeviceAiReady();
+        try {
+          const result = await suggestSmartCategory(suggestionQuery, categories, expenses, {
+            aiReady,
+          });
+          if (categorySuggestReq.current !== reqId) return;
+          setCategorySuggestion(result.categoryId ? result : null);
+          if (result.categoryId && !categoryTouchedRef.current) {
+            setSelectedCategoryId(result.categoryId);
+            if (fromSmartEntry) {
+              setAutoFields(prev => new Set([...prev, 'category']));
+            }
+          }
+          if (result.fromAi && result.categoryId && !aiSuggestionTrackedRef.current) {
+            recordAiSuggestionShown();
+            aiSuggestionTrackedRef.current = true;
+          }
+        } catch {
+          if (categorySuggestReq.current !== reqId) return;
+        }
+      })();
+    }, 320);
+
+    return () => window.clearTimeout(handle);
+  }, [suggestionQuery, categories, expenses, currentStep, smartPanel, fromSmartEntry]);
 
   const stepIndex = STEPS.indexOf(currentStep);
   const progressPercent = ((stepIndex + 1) / STEPS.length) * 100;
@@ -161,6 +226,11 @@ export function QuickAddExpense() {
     setPasteError(null);
     setScanError(null);
     setErrorMsg(null);
+    setCategorySuggestion(null);
+    setCategoryTouched(false);
+    categoryTouchedRef.current = false;
+    aiSuggestionTrackedRef.current = false;
+    categorySuggestReq.current += 1;
   };
 
   const markAuto = (fields: AutoField[]) => {
@@ -196,13 +266,11 @@ export function QuickAddExpense() {
       auto.push('date');
     }
 
-    const cat = suggestCategory(draft.merchant, categories, expenses);
-    if (cat.categoryId) {
-      setSelectedCategoryId(cat.categoryId);
-      auto.push('category');
-    } else {
-      setSelectedCategoryId('');
-    }
+    setSelectedCategoryId('');
+    setCategoryTouched(false);
+    categoryTouchedRef.current = false;
+    setCategorySuggestion(null);
+    aiSuggestionTrackedRef.current = false;
 
     const pmId = suggestPaymentMode(draft.paymentMode, paymentModes);
     if (pmId) {
@@ -287,6 +355,10 @@ export function QuickAddExpense() {
 
     setIsSaving(true);
     try {
+      if (aiSuggestionTrackedRef.current && categorySuggestion?.fromAi && categorySuggestion.categoryId) {
+        recordAiSuggestionOutcome(selectedCategoryId === categorySuggestion.categoryId);
+      }
+
       addExpense({
         date,
         amount: Number(amount),
@@ -462,17 +534,22 @@ export function QuickAddExpense() {
                         type="button"
                         onClick={() => {
                           setDescription(item);
+                          setCategoryTouched(false);
+                          categoryTouchedRef.current = false;
+                          aiSuggestionTrackedRef.current = false;
                           const prevTx = expenses.find(
                             e => e.description.trim().toLowerCase() === item.trim().toLowerCase()
                           );
                           if (prevTx) {
                             setSelectedCategoryId(prevTx.categoryId);
                             setSelectedPaymentModeId(prevTx.paymentModeId);
+                            setCategoryTouched(true);
                             setTimeout(() => {
                               setDirection('next');
                               setCurrentStep('DATE_NOTES');
                             }, 150);
                           } else {
+                            setSelectedCategoryId('');
                             setTimeout(() => {
                               setDirection('next');
                               setCurrentStep('CATEGORY');
@@ -510,26 +587,34 @@ export function QuickAddExpense() {
                           {type}s
                         </p>
                         <div className="flex flex-wrap gap-1.5">
-                          {typeCats.map(cat => (
-                            <button
-                              key={cat.id}
-                              onClick={() => {
-                                setSelectedCategoryId(cat.id);
-                                setTimeout(() => {
-                                  setDirection('next');
-                                  setCurrentStep('PAYMENT_MODE');
-                                }, 150);
-                              }}
-                              className={cn(
-                                'min-h-11 px-3 py-2 rounded-xl text-xs font-semibold transition-all border',
-                                selectedCategoryId === cat.id
-                                  ? 'bg-violet-600 border-violet-500 text-white shadow-md shadow-violet-500/20'
-                                  : 'bg-app-muted border-app-border text-app-fg hover:border-violet-500/50 hover:bg-app-muted/80'
-                              )}
-                            >
-                              {cat.name}
-                            </button>
-                          ))}
+                          {typeCats.map(cat => {
+                            const isSuggested = categorySuggestion?.categoryId === cat.id;
+                            return (
+                              <button
+                                key={cat.id}
+                                type="button"
+                                onClick={() => {
+                                  setCategoryTouched(true);
+                                  setSelectedCategoryId(cat.id);
+                                  setTimeout(() => {
+                                    setDirection('next');
+                                    setCurrentStep('PAYMENT_MODE');
+                                  }, 150);
+                                }}
+                                className={cn(
+                                  'min-h-11 px-3 py-2 rounded-xl text-xs font-semibold transition-all border inline-flex items-center',
+                                  selectedCategoryId === cat.id
+                                    ? 'bg-violet-600 border-violet-500 text-white shadow-md shadow-violet-500/20'
+                                    : isSuggested
+                                      ? 'bg-violet-500/15 border-violet-500/50 text-app-fg'
+                                      : 'bg-app-muted border-app-border text-app-fg hover:border-violet-500/50 hover:bg-app-muted/80'
+                                )}
+                              >
+                                {cat.name}
+                                {isSuggested && <SuggestedBadge />}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     );
@@ -618,13 +703,18 @@ export function QuickAddExpense() {
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-xs text-[hsl(215,20%,45%)] font-medium">
+                      <label className="text-xs text-[hsl(215,20%,45%)] font-medium inline-flex items-center flex-wrap">
                         Category
                         {autoFields.has('category') && <AutoFilledBadge />}
+                        {categorySuggestion?.fromAi &&
+                          categorySuggestion.categoryId === selectedCategoryId && (
+                            <SuggestedBadge />
+                          )}
                       </label>
                       <select
                         value={selectedCategoryId}
                         onChange={e => {
+                          setCategoryTouched(true);
                           setSelectedCategoryId(e.target.value);
                           clearAuto('category');
                         }}
@@ -634,6 +724,7 @@ export function QuickAddExpense() {
                         {categories.map(c => (
                           <option key={c.id} value={c.id}>
                             {c.name} ({c.budgetType})
+                            {categorySuggestion?.categoryId === c.id ? ' · Suggested' : ''}
                           </option>
                         ))}
                       </select>
