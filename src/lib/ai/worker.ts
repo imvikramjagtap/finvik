@@ -24,7 +24,7 @@ function configureEnv(): void {
   // Already inside a dedicated worker — no need for ORT's own proxy worker.
   if (env.backends.onnx.wasm) {
     env.backends.onnx.wasm.proxy = false;
-    // Directory prefix so ORT resolves asyncify .mjs/.wasm on-origin (not jsDelivr).
+    // Directory prefix keeps asyncify/jsep/classic loads on-origin (not jsDelivr).
     env.backends.onnx.wasm.wasmPaths = ONNX_WASM_PATH;
   }
 }

@@ -2,48 +2,91 @@
   "modelId": "Xenova/all-MiniLM-L6-v2",
   "revision": "751bff37182d3f1213fa05d7196b954e230abad9",
   "dtype": "q8",
-  "generatedAt": "2026-12-07T04:32:53.973Z",
-  "totalBytes": 50831514,
+  "totalBytes": 52316416,
   "files": [
     {
       "path": "/models/Xenova/all-MiniLM-L6-v2/config.json",
       "bytes": 650,
-      "kind": "model"
+      "sha256": "7135149f7cffa1a573466c6e4d8423ed73b62fd2332c575bf738a0d033f70df7",
+      "kind": "model",
+      "required": true
     },
     {
       "path": "/models/Xenova/all-MiniLM-L6-v2/tokenizer.json",
       "bytes": 711661,
-      "kind": "model"
+      "sha256": "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0",
+      "kind": "model",
+      "required": true
     },
     {
       "path": "/models/Xenova/all-MiniLM-L6-v2/tokenizer_config.json",
       "bytes": 366,
-      "kind": "model"
+      "sha256": "9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3",
+      "kind": "model",
+      "required": true
     },
     {
       "path": "/models/Xenova/all-MiniLM-L6-v2/special_tokens_map.json",
       "bytes": 125,
-      "kind": "model"
+      "sha256": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3",
+      "kind": "model",
+      "required": true
     },
     {
       "path": "/models/Xenova/all-MiniLM-L6-v2/vocab.txt",
       "bytes": 231508,
-      "kind": "model"
+      "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
+      "kind": "model",
+      "required": true
     },
     {
       "path": "/models/Xenova/all-MiniLM-L6-v2/onnx/model_quantized.onnx",
       "bytes": 22972370,
-      "kind": "model"
+      "sha256": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
+      "kind": "model",
+      "required": true
+    },
+    {
+      "path": "/onnx/ort-wasm-simd-threaded.jsep.mjs",
+      "bytes": 46851,
+      "sha256": "c2f80e915e9df63289788a99d434d8c4e00e64e9c1f030f4b80b022458dd2c99",
+      "kind": "onnx",
+      "required": true
+    },
+    {
+      "path": "/onnx/ort-wasm-simd-threaded.jsep.wasm",
+      "bytes": 28352885,
+      "sha256": "62ff86b2f2fa3a79eb87a7e4720e8ea9051942bf975f314181bf7dcef2feac06",
+      "kind": "onnx",
+      "required": true
     },
     {
       "path": "/onnx/ort-wasm-simd-threaded.asyncify.mjs",
       "bytes": 53057,
-      "kind": "onnx"
+      "sha256": "0966b6105cd936744498aa60df7a22cbd47af3374dbc64a9ab561c08a71e3611",
+      "kind": "onnx",
+      "required": false
     },
     {
       "path": "/onnx/ort-wasm-simd-threaded.asyncify.wasm",
       "bytes": 26861777,
-      "kind": "onnx"
+      "sha256": "49871f5a4409519797e127440868a6d1923339d9185907f301a5b2a1d90af082",
+      "kind": "onnx",
+      "required": false
+    },
+    {
+      "path": "/onnx/ort-wasm-simd-threaded.mjs",
+      "bytes": 24381,
+      "sha256": "c57ca56328877353a575e51bbca6f18450027d6c9bf2307a2cb2c41363b4de9f",
+      "kind": "onnx",
+      "required": false
+    },
+    {
+      "path": "/onnx/ort-wasm-simd-threaded.wasm",
+      "bytes": 14264838,
+      "sha256": "06ba057753da3847e4c24f02d91ab133455b0817c69a44993a9a53a2146df9e3",
+      "kind": "onnx",
+      "required": false
     }
   ]
 }

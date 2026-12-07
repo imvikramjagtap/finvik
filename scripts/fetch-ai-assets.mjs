@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 /**
  * Fetch Xenova/all-MiniLM-L6-v2 (quantized) and copy ONNX Runtime WASM
- * into public/ so the PWA can self-host them. Writes a measured manifest
- * used by the Settings UI for the real download size.
+ * into public/ so the PWA can self-host them.
  *
- * Why build-time fetch instead of committing binaries:
- * the quantized ONNX model (~23 MB) plus ORT asyncify WASM (~26 MB) is ~50 MB.
- * Committing that on top of the existing tesseract assets (~16 MB) would bloat
- * git history for little gain — node_modules already pins ORT, and HF serves
- * the model. CI and Vercel run this before build (`npm run build` / prebuild).
+ * The committed src/lib/ai/asset-manifest.json is the source of truth for
+ * expected sizes + SHA-256. This script verifies against it and fails the
+ * build on mismatch. It does not rewrite that file.
+ *
+ * Why build-time fetch instead of committing binaries: ~50 MB required
+ * download (model + asyncify ORT) would bloat git next to tesseract.
  */
-import { createWriteStream } from 'node:fs';
-import { mkdir, copyFile, writeFile, access, stat, rename, unlink } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { mkdir, copyFile, writeFile, readFile, access, stat, rename, unlink } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
@@ -19,32 +20,9 @@ import { fileURLToPath } from 'node:url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
 
-const MODEL_ID = 'Xenova/all-MiniLM-L6-v2';
-/** Pin so builds do not drift with hub `main`. */
-const MODEL_REVISION = '751bff37182d3f1213fa05d7196b954e230abad9';
-const HF_BASE = `https://huggingface.co/${MODEL_ID}/resolve/${MODEL_REVISION}`;
-const MODELS_DIR = join(root, 'public', 'models', MODEL_ID);
-const ONNX_DIR = join(root, 'public', 'onnx');
-const MANIFEST_PUBLIC = join(root, 'public', 'models', 'manifest.json');
 const MANIFEST_SRC = join(root, 'src', 'lib', 'ai', 'asset-manifest.json');
-
-/** Expected byte sizes for the pinned revision — refuse incomplete or swapped files. */
-const EXPECTED_MODEL_BYTES = {
-  'config.json': 650,
-  'tokenizer.json': 711661,
-  'tokenizer_config.json': 366,
-  'special_tokens_map.json': 125,
-  'vocab.txt': 231508,
-  'onnx/model_quantized.onnx': 22972370,
-};
-
-const MODEL_FILES = Object.keys(EXPECTED_MODEL_BYTES);
-
-// Match worker.ts: Transformers.js v4 defaults to the asyncify ORT build.
-const ORT_FILES = [
-  'ort-wasm-simd-threaded.asyncify.mjs',
-  'ort-wasm-simd-threaded.asyncify.wasm',
-];
+const MANIFEST_PUBLIC = join(root, 'public', 'models', 'manifest.json');
+const PUBLIC_ROOT = join(root, 'public');
 
 async function exists(path) {
   try {
@@ -59,22 +37,39 @@ async function fileSize(path) {
   return (await stat(path)).size;
 }
 
-async function assertSize(path, expected, label) {
-  const actual = await fileSize(path);
-  if (actual !== expected) {
-    throw new Error(
-      `Integrity check failed for ${label}: expected ${expected} bytes, got ${actual}`
-    );
-  }
-  return actual;
+async function sha256File(path) {
+  const hash = createHash('sha256');
+  await pipeline(createReadStream(path), hash);
+  return hash.digest('hex');
 }
 
-async function download(url, dest, expectedBytes) {
+async function assertIntegrity(path, expected, label) {
+  const actualBytes = await fileSize(path);
+  if (actualBytes !== expected.bytes) {
+    throw new Error(
+      `Size mismatch for ${label}: expected ${expected.bytes} bytes, got ${actualBytes}`
+    );
+  }
+  if (expected.sha256) {
+    const actualSha = await sha256File(path);
+    if (actualSha !== expected.sha256) {
+      throw new Error(
+        `SHA-256 mismatch for ${label}: expected ${expected.sha256}, got ${actualSha}`
+      );
+    }
+  }
+  return actualBytes;
+}
+
+async function download(url, dest, expected) {
   if (await exists(dest)) {
-    const current = await fileSize(dest);
-    if (current === expectedBytes) return current;
-    console.warn(`\n  stale/incomplete ${relative(root, dest)} (${current} bytes) — re-fetching`);
-    await unlink(dest);
+    try {
+      await assertIntegrity(dest, expected, dest);
+      return expected.bytes;
+    } catch {
+      console.warn(`\n  stale/incomplete ${relative(root, dest)} — re-fetching`);
+      await unlink(dest);
+    }
   }
 
   await mkdir(dirname(dest), { recursive: true });
@@ -88,35 +83,50 @@ async function download(url, dest, expectedBytes) {
 
   try {
     await pipeline(res.body, createWriteStream(tmp));
-    await assertSize(tmp, expectedBytes, url);
+    await assertIntegrity(tmp, expected, url);
     await rename(tmp, dest);
   } catch (err) {
     if (await exists(tmp)) await unlink(tmp);
     throw err;
   }
 
-  return expectedBytes;
+  return expected.bytes;
+}
+
+async function copyOrt(src, dest, expected) {
+  if (!(await exists(src))) {
+    throw new Error(`Missing ORT file in node_modules: ${src}`);
+  }
+  await mkdir(dirname(dest), { recursive: true });
+  const tmp = `${dest}.tmp`;
+  if (await exists(tmp)) await unlink(tmp);
+  await copyFile(src, tmp);
+  try {
+    await assertIntegrity(tmp, expected, dest);
+    await rename(tmp, dest);
+  } catch (err) {
+    if (await exists(tmp)) await unlink(tmp);
+    throw err;
+  }
+  return expected.bytes;
+}
+
+function publicPathToFs(urlPath) {
+  if (!urlPath.startsWith('/')) {
+    throw new Error(`Expected absolute public path, got ${urlPath}`);
+  }
+  return join(PUBLIC_ROOT, urlPath.slice(1));
 }
 
 async function main() {
-  await mkdir(MODELS_DIR, { recursive: true });
-  await mkdir(ONNX_DIR, { recursive: true });
+  const raw = await readFile(MANIFEST_SRC, 'utf8');
+  const expected = JSON.parse(raw);
 
-  const files = [];
-
-  for (const rel of MODEL_FILES) {
-    const dest = join(MODELS_DIR, rel);
-    const expected = EXPECTED_MODEL_BYTES[rel];
-    const url = `${HF_BASE}/${rel}`;
-    process.stdout.write(`model  ${rel} ... `);
-    const bytes = await download(url, dest, expected);
-    console.log(`${bytes} bytes (ok)`);
-    files.push({
-      path: `/models/${MODEL_ID}/${rel}`,
-      bytes,
-      kind: 'model',
-    });
+  if (!expected.modelId || !expected.revision || !Array.isArray(expected.files)) {
+    throw new Error(`Invalid expected manifest at ${relative(root, MANIFEST_SRC)}`);
   }
+
+  const hfBase = `https://huggingface.co/${expected.modelId}/resolve/${expected.revision}`;
 
   const ortCandidates = [
     join(root, 'node_modules', 'onnxruntime-web', 'dist'),
@@ -132,7 +142,7 @@ async function main() {
   ];
   let ortDist = null;
   for (const candidate of ortCandidates) {
-    if (await exists(join(candidate, ORT_FILES[0]))) {
+    if (await exists(join(candidate, 'ort-wasm-simd-threaded.asyncify.wasm'))) {
       ortDist = candidate;
       break;
     }
@@ -141,42 +151,41 @@ async function main() {
     throw new Error('onnxruntime-web not found. Run npm install first.');
   }
 
-  for (const name of ORT_FILES) {
-    const src = join(ortDist, name);
-    const dest = join(ONNX_DIR, name);
-    if (!(await exists(src))) {
-      throw new Error(`Missing ORT file in node_modules: ${src}`);
+  let requiredBytes = 0;
+
+  for (const file of expected.files) {
+    const dest = publicPathToFs(file.path);
+    process.stdout.write(`${file.kind.padEnd(6)} ${file.path} ... `);
+
+    if (file.kind === 'model') {
+      const rel = file.path.replace(`/models/${expected.modelId}/`, '');
+      const url = `${hfBase}/${rel}`;
+      await download(url, dest, file);
+    } else if (file.kind === 'onnx') {
+      const name = file.path.replace('/onnx/', '');
+      await copyOrt(join(ortDist, name), dest, file);
+    } else {
+      throw new Error(`Unknown asset kind: ${file.kind}`);
     }
-    const expected = await fileSize(src);
-    process.stdout.write(`onnx   ${name} ... `);
-    await copyFile(src, dest);
-    const bytes = await assertSize(dest, expected, name);
-    console.log(`${bytes} bytes (ok)`);
-    files.push({
-      path: `/onnx/${name}`,
-      bytes,
-      kind: 'onnx',
-    });
+
+    if (file.required !== false) requiredBytes += file.bytes;
+    console.log(`${file.bytes} bytes (ok)`);
   }
 
-  const totalBytes = files.reduce((sum, f) => sum + f.bytes, 0);
-  const manifest = {
-    modelId: MODEL_ID,
-    revision: MODEL_REVISION,
-    dtype: 'q8',
-    generatedAt: new Date().toISOString(),
-    totalBytes,
-    files,
-  };
+  if (requiredBytes !== expected.totalBytes) {
+    throw new Error(
+      `Manifest totalBytes ${expected.totalBytes} does not match sum of required files ${requiredBytes}`
+    );
+  }
 
-  const json = `${JSON.stringify(manifest, null, 2)}\n`;
-  await writeFile(MANIFEST_PUBLIC, json);
-  await writeFile(MANIFEST_SRC, json);
+  // Publish the verified expected manifest for the deployed site; do not rewrite src.
+  await mkdir(dirname(MANIFEST_PUBLIC), { recursive: true });
+  await writeFile(MANIFEST_PUBLIC, `${JSON.stringify(expected, null, 2)}\n`);
 
   console.log(
-    `\nPinned ${MODEL_ID}@${MODEL_REVISION.slice(0, 12)} — ` +
-      `total ${(totalBytes / (1024 * 1024)).toFixed(1)} MB ` +
-      `(${totalBytes} bytes) → ${relative(root, MANIFEST_SRC)}`
+    `\nVerified ${expected.modelId}@${String(expected.revision).slice(0, 12)} — ` +
+      `download ${(expected.totalBytes / (1024 * 1024)).toFixed(1)} MB ` +
+      `(${expected.totalBytes} bytes)`
   );
 }
 

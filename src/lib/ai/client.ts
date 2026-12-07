@@ -189,6 +189,17 @@ export function getOnDeviceAiClient(): OnDeviceAiClient {
   return singleton;
 }
 
+/** Tear down a running worker, clear caches, and drop the preference. */
+export async function shutdownOnDeviceAi(): Promise<void> {
+  if (singleton) {
+    await singleton.remove();
+    singleton = null;
+    return;
+  }
+  setOnDeviceAiEnabled(false);
+  await clearOnDeviceAiCaches();
+}
+
 /** Test helper — resets the module singleton. */
 export function __resetOnDeviceAiClientForTests(): void {
   if (singleton) {

@@ -1,4 +1,9 @@
-export { getOnDeviceAiClient, OnDeviceAiClient, readStoredAiPreference } from './client';
+export {
+  getOnDeviceAiClient,
+  OnDeviceAiClient,
+  readStoredAiPreference,
+  shutdownOnDeviceAi,
+} from './client';
 export { formatBytes } from './format';
 export { getOnDeviceAiEnabled, setOnDeviceAiEnabled, ON_DEVICE_AI_STORAGE_KEY } from './preference';
 export { getAiUnsupportedReason, isAiSupported } from './support';

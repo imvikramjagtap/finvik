@@ -41,7 +41,7 @@ vi.mock('@/lib/ai/asset-manifest.json', () => ({
     modelId: 'Xenova/all-MiniLM-L6-v2',
     dtype: 'q8',
     generatedAt: '2026-01-01T00:00:00.000Z',
-    totalBytes: 52_428_800,
+    totalBytes: 52_316_416,
     files: [],
   },
 }));
@@ -84,7 +84,7 @@ describe('OnDeviceAiSection', () => {
     await user.click(screen.getByRole('switch', { name: /use on-device ai/i }));
 
     expect(await screen.findByText(/never leaves the device/i)).toBeInTheDocument();
-    expect(screen.getByText(/50\.0 MB/)).toBeInTheDocument();
+    expect(screen.getByText(/49\.9 MB/)).toBeInTheDocument();
 
     await waitFor(() => expect(enable).toHaveBeenCalledTimes(1));
     await flushEffects();
