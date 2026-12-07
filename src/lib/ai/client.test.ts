@@ -103,15 +103,17 @@ describe('OnDeviceAiClient state machine', () => {
     expect(preference.getOnDeviceAiEnabled()).toBe(false);
   });
 
-  it('cancel aborts download and returns to off', async () => {
+  it('cancel aborts download, clears AI caches, and returns to off', async () => {
     const client = new OnDeviceAiClient();
     const enablePromise = client.enable();
     const worker = MockWorker.instances[0];
-    client.cancel();
+    await client.cancel();
     await expect(enablePromise).resolves.toBeUndefined();
     expect(client.getStatus()).toEqual({ state: 'off' });
     expect(preference.getOnDeviceAiEnabled()).toBe(false);
     expect(worker.terminated).toBe(true);
+    expect(caches.delete).toHaveBeenCalledWith('on-device-ai');
+    expect(caches.delete).toHaveBeenCalledWith('transformers-cache');
   });
 
   it('remove disposes the worker and clears AI caches', async () => {

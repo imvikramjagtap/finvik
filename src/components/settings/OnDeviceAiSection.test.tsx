@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AiStatus } from '@/lib/ai/types';
 
@@ -7,7 +7,7 @@ const subscribe = vi.fn();
 const enable = vi.fn(async () => {
   localStorage.setItem('myfintech_on_device_ai', 'true');
 });
-const cancel = vi.fn();
+const cancel = vi.fn(async () => undefined);
 const remove = vi.fn(async () => undefined);
 const getStatus = vi.fn((): AiStatus => ({ state: 'off' }));
 
@@ -48,6 +48,12 @@ vi.mock('@/lib/ai/asset-manifest.json', () => ({
 
 import OnDeviceAiSection from './OnDeviceAiSection';
 
+async function flushEffects() {
+  await act(async () => {
+    await Promise.resolve();
+  });
+}
+
 describe('OnDeviceAiSection', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -81,6 +87,7 @@ describe('OnDeviceAiSection', () => {
     expect(screen.getByText(/50\.0 MB/)).toBeInTheDocument();
 
     await waitFor(() => expect(enable).toHaveBeenCalledTimes(1));
+    await flushEffects();
     expect(localStorage.getItem('myfintech_on_device_ai')).toBe('true');
   });
 
@@ -91,12 +98,20 @@ describe('OnDeviceAiSection', () => {
     await user.click(screen.getByRole('switch', { name: /use on-device ai/i }));
 
     await waitFor(() => expect(statusListener).toBeTruthy());
-    statusListener?.({ state: 'downloading', progress: 55, loaded: 10_000_000, total: 20_000_000 });
+    await act(async () => {
+      statusListener?.({
+        state: 'downloading',
+        progress: 55,
+        loaded: 10_000_000,
+        total: 20_000_000,
+      });
+    });
 
     expect(await screen.findByText(/downloading model/i)).toBeInTheDocument();
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '55');
 
     await user.click(screen.getByRole('button', { name: /cancel/i }));
+    await flushEffects();
     expect(cancel).toHaveBeenCalled();
   });
 
@@ -105,10 +120,13 @@ describe('OnDeviceAiSection', () => {
     render(<OnDeviceAiSection />);
     await user.click(screen.getByRole('switch', { name: /use on-device ai/i }));
     await waitFor(() => expect(statusListener).toBeTruthy());
-    statusListener?.({ state: 'ready' });
+    await act(async () => {
+      statusListener?.({ state: 'ready' });
+    });
 
     expect(await screen.findByText(/^ready$/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /remove model/i }));
+    await flushEffects();
     expect(remove).toHaveBeenCalled();
   });
 });

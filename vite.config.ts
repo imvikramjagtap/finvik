@@ -56,6 +56,7 @@ export default defineConfig({
             handler: 'CacheFirst',
             options: {
               cacheName: 'on-device-ai',
+              rangeRequests: true,
               expiration: {
                 maxEntries: 40,
                 maxAgeSeconds: 60 * 60 * 24 * 365,

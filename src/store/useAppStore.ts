@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { v4 as uuidv4 } from 'uuid';
 import type { Expense, Category, PaymentMode, AppSettings } from '@/types';
+import { clearOnDeviceAiCaches } from '@/lib/ai/cache';
 import { storageService } from '@/lib/storage';
 
 interface AppStore {
@@ -181,6 +182,11 @@ export const useAppStore = create<AppStore>((set, get) => ({
     localStorage.removeItem('myfintech_tour_seen');
     localStorage.removeItem('myfintech_onboarded');
     localStorage.removeItem('myfintech_private_mode');
-    window.location.reload();
+    localStorage.removeItem('myfintech_on_device_ai');
+    void clearOnDeviceAiCaches()
+      .catch(() => undefined)
+      .finally(() => {
+        window.location.reload();
+      });
   },
 }));

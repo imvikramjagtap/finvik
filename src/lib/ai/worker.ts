@@ -1,5 +1,5 @@
 import { env, pipeline, type FeatureExtractionPipeline } from '@huggingface/transformers';
-import { LOCAL_MODEL_PATH, MODEL_ID, ONNX_WASM_FILES } from './paths';
+import { LOCAL_MODEL_PATH, MODEL_ID, ONNX_WASM_PATH } from './paths';
 import type { AiWorkerRequest, AiWorkerResponse } from './types';
 
 type AiWorkerScope = {
@@ -24,7 +24,8 @@ function configureEnv(): void {
   // Already inside a dedicated worker — no need for ORT's own proxy worker.
   if (env.backends.onnx.wasm) {
     env.backends.onnx.wasm.proxy = false;
-    env.backends.onnx.wasm.wasmPaths = { ...ONNX_WASM_FILES };
+    // Directory prefix so ORT resolves asyncify .mjs/.wasm on-origin (not jsDelivr).
+    env.backends.onnx.wasm.wasmPaths = ONNX_WASM_PATH;
   }
 }
 

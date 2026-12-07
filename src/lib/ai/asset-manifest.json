@@ -1,7 +1,8 @@
 {
   "modelId": "Xenova/all-MiniLM-L6-v2",
+  "revision": "751bff37182d3f1213fa05d7196b954e230abad9",
   "dtype": "q8",
-  "generatedAt": "2026-12-07T04:23:59.475Z",
+  "generatedAt": "2026-12-07T04:32:53.973Z",
   "totalBytes": 50831514,
   "files": [
     {

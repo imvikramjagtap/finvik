@@ -149,10 +149,11 @@ export class OnDeviceAiClient {
     return this.enablePromise;
   }
 
-  cancel(): void {
+  async cancel(): Promise<void> {
     this.enablePromise = null;
     this.rejectAll('Cancelled');
     this.teardownWorker();
+    await clearOnDeviceAiCaches();
     setOnDeviceAiEnabled(false);
     this.setStatus({ state: 'off' });
   }
@@ -191,7 +192,7 @@ export function getOnDeviceAiClient(): OnDeviceAiClient {
 /** Test helper — resets the module singleton. */
 export function __resetOnDeviceAiClientForTests(): void {
   if (singleton) {
-    singleton.cancel();
+    void singleton.cancel();
   }
   singleton = null;
 }

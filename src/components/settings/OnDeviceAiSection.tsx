@@ -93,7 +93,7 @@ export default function OnDeviceAiSection() {
     try {
       const active = clientRef.current;
       if (active) {
-        if (status.state === 'downloading') active.cancel();
+        if (status.state === 'downloading') await active.cancel();
         else await active.remove();
       } else {
         setOnDeviceAiEnabled(false);
@@ -109,7 +109,7 @@ export default function OnDeviceAiSection() {
   async function handleCancel() {
     setBusy(true);
     try {
-      clientRef.current?.cancel();
+      await clientRef.current?.cancel();
       setEnabled(false);
       setStatus({ state: 'off' });
       setClient(null);
