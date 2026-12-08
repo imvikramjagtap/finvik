@@ -75,7 +75,7 @@ Optionally, turn on **On-device AI** in Settings. That downloads a small model (
 
 - It runs **entirely on your device** using a language model (Qwen2.5 0.5B).
 - Needs **WebGPU** (a graphics feature some browsers provide for this kind of work). There is no fallback if WebGPU is missing.
-- First enable: a **one-time download of about 280 MB**, plus roughly **1 GB** of free memory recommended.
+- First enable: a **one-time download of about 282 MB**, plus roughly **1 GB** of free memory recommended.
 - Answers are based on a local summary of your expenses; amounts are checked against your real totals so invented figures don’t slip through.
 - Turn it on or off (and remove the model) under Settings → **Ask finvik**. Private Mode blocks asking until you turn private mode off.
 
@@ -117,7 +117,8 @@ Open **Help & Guides** (from Settings, or `/help`) for:
 - Monthly salary, Need / Want / Saving percentages, weekly limit  
 - Add, rename, or delete **categories** and **payment methods**  
 - On-device AI and Ask finvik toggles (with download / remove)  
-- **Export** expenses as JSON or CSV; **import** a previous JSON backup  
+- **Export JSON** — full backup of expenses, categories, payment methods, and settings; **Export CSV** — expenses only (with category and payment names filled in); **Import JSON** to restore a previous backup  
+
 - **Reset all data** (permanent wipe of expenses, custom categories, payment methods, and settings)
 
 ---
@@ -126,7 +127,7 @@ Open **Help & Guides** (from Settings, or `/help`) for:
 
 - Your expenses, categories, payment methods, and settings are saved **in this browser on this device** (the browser’s local storage). There is **no finvik account** and no cloud sync of your money data.
 - Optional AI features (smart categories and Ask finvik) run **locally**. Spending details are not sent to a remote AI service. Ask finvik’s model files are downloaded once from public model hosts; that download does not include your expenses.
-- **If you clear this site’s browser data**, or use another browser / device / profile, your saved expenses can disappear from that place. Use **Settings → Export JSON** (or CSV) to keep a backup file, and Import JSON to restore later.
+- **If you clear this site’s browser data**, or use another browser / device / profile, your saved data can disappear from that place. Use **Settings → Export JSON** for a full backup (expenses, categories, payment methods, and settings). Export CSV is expenses only. Restore later with Import JSON.
 - Private Mode only hides amounts on screen; it does not encrypt or move your data.
 
 ---
