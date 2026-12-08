@@ -6,7 +6,9 @@ import type { AskStatus } from '@/lib/ask/types';
 
 const stopGeneration = vi.fn();
 const enable = vi.fn(async () => undefined);
+const recoverEngine = vi.fn(async () => undefined);
 const subscribe = vi.fn();
+let mockStatus: AskStatus = { state: 'ready' };
 let statusListener: ((status: AskStatus) => void) | null = null;
 let streamImpl: () => AsyncGenerator<string> = async function* () {
   yield 'You spent ₹700.';
@@ -18,16 +20,17 @@ vi.mock('@/lib/ask/preference', () => ({
 
 vi.mock('@/lib/ask/client', () => ({
   getAskFinvikClient: () => ({
-    getStatus: () => ({ state: 'ready' as const }),
+    getStatus: () => mockStatus,
     subscribe: (listener: (status: AskStatus) => void) => {
       statusListener = listener;
       subscribe(listener);
-      listener({ state: 'ready' });
+      listener(mockStatus);
       return () => {
         statusListener = null;
       };
     },
     enable,
+    recoverEngine,
     stopGeneration,
     chatStream: async function* () {
       yield* streamImpl();
@@ -51,8 +54,10 @@ describe('AskPage', () => {
   beforeEach(() => {
     localStorage.clear();
     statusListener = null;
+    mockStatus = { state: 'ready' };
     stopGeneration.mockClear();
     enable.mockClear();
+    recoverEngine.mockClear();
     subscribe.mockClear();
     streamImpl = async function* () {
       yield 'You spent ₹700.';
@@ -133,5 +138,27 @@ describe('AskPage', () => {
     await waitFor(() => expect(statusListener).toBeTruthy());
     const log = screen.getByRole('log');
     expect(log).toHaveAttribute('aria-live', 'polite');
+  });
+
+  it('shows a friendly recoverable message instead of raw GPU errors', async () => {
+    streamImpl = async function* () {
+      yield '';
+      throw new Error('The current Object has already been disposed');
+    };
+
+    const user = userEvent.setup();
+    renderAsk();
+    await waitFor(() => expect(statusListener).toBeTruthy());
+    const input = screen.getByPlaceholderText(/ask about your spending/i);
+    await user.click(input);
+    await user.paste('How much?');
+    await user.click(screen.getByRole('button', { name: /send/i }));
+
+    await waitFor(() => {
+      const turn = screen.getByTestId('ask-assistant-turn');
+      expect(turn.textContent).toMatch(/GPU connection/i);
+      expect(turn.textContent).not.toMatch(/already been disposed/i);
+    });
+    expect(screen.getByRole('button', { name: /retry \/ reload model/i })).toBeTruthy();
   });
 });

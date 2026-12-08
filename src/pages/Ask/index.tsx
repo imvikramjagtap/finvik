@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Loader2, SendHorizontal, Square } from 'lucide-react';
+import { ArrowLeft, Loader2, RefreshCw, SendHorizontal, Square } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { useMoney } from '@/hooks/useMoney';
 import { cn } from '@/lib/utils';
@@ -10,6 +10,11 @@ import { getAskFinvikEnabled } from '@/lib/ask/preference';
 import { buildAskMessages, groundAnswer, SUGGESTED_QUESTIONS } from '@/lib/ask/prompt';
 import { buildExpenseSummary } from '@/lib/ask/summary';
 import { maskChatContent } from '@/lib/ask/mask';
+import {
+  ASK_DEVICE_LOST_MESSAGE,
+  formatAskFailureMessage,
+  isDeviceLostOrDisposedError,
+} from '@/lib/ask/recovery';
 import type { AskStatus } from '@/lib/ask/types';
 import type { AskFinvikClient } from '@/lib/ask/client';
 
@@ -18,6 +23,7 @@ type ChatTurn = {
   role: 'user' | 'assistant';
   content: string;
   streaming?: boolean;
+  recoverable?: boolean;
 };
 
 function newId(): string {
@@ -33,6 +39,7 @@ export default function AskPage() {
   const [input, setInput] = useState('');
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [busy, setBusy] = useState(false);
+  const [reloading, setReloading] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const clientRef = useRef<AskFinvikClient | null>(null);
   const mountedRef = useRef(true);
@@ -82,10 +89,31 @@ export default function AskPage() {
     }
   }, [turns]);
 
+  async function reloadModel() {
+    if (!clientRef.current || reloading) return;
+    setReloading(true);
+    try {
+      await clientRef.current.recoverEngine();
+      if (clientRef.current.getStatus().state === 'ready') {
+        setTurns(prev =>
+          prev.map(t => (t.recoverable ? { ...t, recoverable: false } : t))
+        );
+      }
+    } finally {
+      if (mountedRef.current) setReloading(false);
+    }
+  }
+
   async function ask(question: string) {
     const trimmed = question.trim();
-    if (!trimmed || busy || status.state !== 'ready' || !clientRef.current) return;
-    if (privateMode) return;
+    if (!trimmed || busy || privateMode || !clientRef.current) return;
+    if (
+      status.state !== 'ready' &&
+      status.state !== 'error' &&
+      status.state !== 'loading'
+    ) {
+      return;
+    }
 
     const requestToken = ++askTokenRef.current;
     const userTurn: ChatTurn = { id: newId(), role: 'user', content: trimmed };
@@ -123,11 +151,13 @@ export default function AskPage() {
       );
     } catch (err) {
       if (!stillCurrent()) return;
-      const message = err instanceof Error ? err.message : String(err);
+      const message = formatAskFailureMessage(err);
+      const recoverable =
+        isDeviceLostOrDisposedError(err) || message === ASK_DEVICE_LOST_MESSAGE;
       setTurns(prev =>
         prev.map(t =>
           t.id === assistantId
-            ? { ...t, content: `Something went wrong: ${message}`, streaming: false }
+            ? { ...t, content: message, streaming: false, recoverable }
             : t
         )
       );
@@ -144,6 +174,12 @@ export default function AskPage() {
       prev.map(t => (t.streaming ? { ...t, streaming: false } : t))
     );
   }
+
+  const showChat =
+    enabled &&
+    (status.state === 'ready' ||
+      status.state === 'error' ||
+      ((status.state === 'loading' || status.state === 'downloading') && turns.length > 0));
 
   return (
     <div className="flex flex-col min-h-[calc(100vh-3.5rem)] md:min-h-screen p-4 md:p-6 lg:p-8 pb-28 md:pb-8">
@@ -182,7 +218,7 @@ export default function AskPage() {
         </p>
       )}
 
-      {enabled && (status.state === 'downloading' || status.state === 'loading') && (
+      {enabled && (status.state === 'downloading' || status.state === 'loading') && turns.length === 0 && (
         <div className="rounded-2xl border border-app-border bg-app-card p-5 space-y-3">
           <p className="text-sm text-app-fg inline-flex items-center gap-2">
             <Loader2 className="w-4 h-4 animate-spin text-violet-400" />
@@ -197,8 +233,34 @@ export default function AskPage() {
         </div>
       )}
 
-      {enabled && status.state === 'ready' && (
+      {enabled && status.state === 'error' && (
+        <div className="mb-3 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 space-y-2">
+          <p className="text-sm text-amber-500">{status.message}</p>
+          <button
+            type="button"
+            disabled={reloading || busy}
+            onClick={() => void reloadModel()}
+            className="inline-flex items-center gap-2 min-h-11 px-3 rounded-xl border border-amber-500/30 text-sm text-amber-600 hover:bg-amber-500/10 disabled:opacity-50"
+          >
+            {reloading ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <RefreshCw className="w-4 h-4" />
+            )}
+            Retry / Reload model
+          </button>
+        </div>
+      )}
+
+      {showChat && (
         <>
+          {(status.state === 'loading' || status.state === 'downloading') && turns.length > 0 && (
+            <p className="mb-3 text-sm text-[hsl(215,20%,45%)] inline-flex items-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin text-violet-400" />
+              Reloading model from cache…
+            </p>
+          )}
+
           {privateMode && (
             <p className="mb-3 text-sm text-amber-500 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
               Private mode is on — chat is paused so amounts stay hidden ({format(1234)}). Turn it
@@ -212,24 +274,40 @@ export default function AskPage() {
             aria-live="polite"
             className="flex-1 overflow-y-auto space-y-3 mb-4 rounded-2xl border border-app-border bg-app-card p-4 min-h-[40vh]"
           >
-            {turns.length === 0 && (
+            {turns.length === 0 && status.state === 'ready' && (
               <p className="text-sm text-[hsl(215,20%,45%)]">
                 Ask about this month’s spending, categories, or top merchants. Suggested questions
                 below.
               </p>
             )}
             {turns.map(turn => (
-              <div
-                key={turn.id}
-                data-testid={turn.role === 'assistant' ? 'ask-assistant-turn' : 'ask-user-turn'}
-                className={cn(
-                  'max-w-[90%] rounded-2xl px-3 py-2.5 text-sm whitespace-pre-wrap',
-                  turn.role === 'user'
-                    ? 'ml-auto bg-violet-600 text-white'
-                    : 'mr-auto bg-app-muted text-app-fg border border-app-border'
+              <div key={turn.id} className="space-y-2">
+                <div
+                  data-testid={turn.role === 'assistant' ? 'ask-assistant-turn' : 'ask-user-turn'}
+                  className={cn(
+                    'max-w-[90%] rounded-2xl px-3 py-2.5 text-sm whitespace-pre-wrap',
+                    turn.role === 'user'
+                      ? 'ml-auto bg-violet-600 text-white'
+                      : 'mr-auto bg-app-muted text-app-fg border border-app-border'
+                  )}
+                >
+                  {maskChatContent(turn.content, privateMode) || (turn.streaming ? '…' : '')}
+                </div>
+                {turn.recoverable && turn.role === 'assistant' && (
+                  <button
+                    type="button"
+                    disabled={reloading || busy || privateMode}
+                    onClick={() => void reloadModel()}
+                    className="inline-flex items-center gap-2 min-h-11 px-3 rounded-xl border border-app-border text-sm text-app-fg hover:bg-app-muted disabled:opacity-50"
+                  >
+                    {reloading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-4 h-4" />
+                    )}
+                    Retry / Reload model
+                  </button>
                 )}
-              >
-                {maskChatContent(turn.content, privateMode) || (turn.streaming ? '…' : '')}
               </div>
             ))}
           </div>
@@ -239,7 +317,7 @@ export default function AskPage() {
               <button
                 key={q}
                 type="button"
-                disabled={busy || privateMode}
+                disabled={busy || privateMode || reloading || status.state === 'loading'}
                 onClick={() => void ask(q)}
                 className="min-h-11 px-3 rounded-xl border border-app-border text-sm text-app-fg hover:bg-app-muted disabled:opacity-50 transition-colors"
               >
@@ -261,7 +339,7 @@ export default function AskPage() {
                 value={input}
                 onChange={e => setInput(e.target.value)}
                 rows={2}
-                disabled={busy || privateMode}
+                disabled={busy || privateMode || reloading}
                 placeholder={privateMode ? 'Turn off private mode to ask…' : 'Ask about your spending…'}
                 className="w-full min-h-11 bg-app-muted border border-app-border rounded-xl px-3 py-2.5 text-sm text-app-fg focus:outline-none focus:ring-2 focus:ring-violet-500/50 disabled:opacity-50"
               />
@@ -278,7 +356,7 @@ export default function AskPage() {
             ) : (
               <button
                 type="submit"
-                disabled={!input.trim() || privateMode}
+                disabled={!input.trim() || privateMode || reloading}
                 className="inline-flex items-center justify-center min-h-11 min-w-11 rounded-xl bg-violet-600 hover:bg-violet-500 text-white disabled:opacity-50"
                 aria-label="Send"
               >
