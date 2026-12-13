@@ -1,0 +1,45 @@
+{
+  "finvikImport": 1,
+  "source": "email-expenses-bot",
+  "createdAt": "2026-12-13T13:45:00+05:30",
+  "transactions": [
+    {
+      "id": "upi:412345678901",
+      "type": "expense",
+      "date": "2026-12-12",
+      "amount": 249.5,
+      "currency": "INR",
+      "merchant": "Swiggy",
+      "category": "Food & Dining",
+      "paymentMethod": "UPI",
+      "note": "Dinner order"
+    },
+    {
+      "id": "upi:412345678902",
+      "type": "expense",
+      "date": "2026-12-11",
+      "amount": 180,
+      "merchant": "Uber",
+      "category": "Transport",
+      "paymentMethod": "UPI"
+    },
+    {
+      "id": "card:998877",
+      "type": "expense",
+      "date": "2026-12-10",
+      "amount": 1299,
+      "merchant": "Bookstore",
+      "category": "Shopping",
+      "paymentMethod": "Credit Card",
+      "note": "Notebooks"
+    },
+    {
+      "id": "refund:55001",
+      "type": "income",
+      "date": "2026-12-09",
+      "amount": 500,
+      "merchant": "Return credit",
+      "note": "Example refund — skipped by finvik (income)"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 // Core data types for FinVik app
 
-export type ExpenseSource = 'manual' | 'sms' | 'receipt';
+export type ExpenseSource = 'manual' | 'sms' | 'receipt' | 'import';
 
 export interface Expense {
   id: string;
@@ -17,6 +17,8 @@ export interface Expense {
   source?: ExpenseSource;
   /** Original pasted SMS when saved via Smart Entry (local only) */
   rawSms?: string;
+  /** Stable id from a finvikImport file; used to skip re-imports */
+  importId?: string;
 }
 
 export interface Category {
