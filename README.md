@@ -61,6 +61,16 @@ On the first step of Add expense you’ll see:
   - **Expenses only** — debit, UPI payment, and card purchase alerts work. Credits (money received), OTPs, promos, balance updates, failed / reversed transactions, and upcoming EMI reminders are skipped.
 - **Scan receipt** — take a photo or pick a receipt image. Text is read on your device (OCR) to prefill a draft. Review the Auto-filled fields before saving.
 
+### Import transactions
+
+In **Settings → Import transactions**, you can bring in expenses from a JSON file made by another app or assistant (or paste the JSON). You’ll see a preview of what will be added, then confirm.
+
+- It **only adds** expense rows — it never replaces your existing expenses, categories, payment methods, or settings.
+- **Duplicates are skipped** (rows already imported, or ones that look like the same spend).
+- **Income rows are skipped for now**, because finvik keeps monthly income in Settings rather than as individual income entries.
+
+This is different from **Import JSON backup**, which restores a full finvik backup file.
+
 ### Smart category suggestions (on-device)
 
 When you type a description or merchant, finvik can suggest a category based on your past expenses (and a small built-in helper).
@@ -117,8 +127,9 @@ Open **Help & Guides** (from Settings, or `/help`) for:
 - Monthly salary, Need / Want / Saving percentages, weekly limit  
 - Add, rename, or delete **categories** and **payment methods**  
 - On-device AI and Ask finvik toggles (with download / remove)  
-- **Export JSON** — full backup of expenses, categories, payment methods, and settings; **Export CSV** — expenses only (with category and payment names filled in); **Import JSON** to restore a previous backup  
-
+- **Export JSON** — full backup of expenses, categories, payment methods, and settings; **Export CSV** — expenses only (with category and payment names filled in)  
+- **Import JSON backup** — restore a previous full backup (replaces data from that file)  
+- **Import transactions** — merge expense rows from another app or assistant (see above; never wipes what you already have)  
 - **Reset all data** (permanent wipe of expenses, custom categories, payment methods, and settings)
 
 ---
@@ -127,7 +138,7 @@ Open **Help & Guides** (from Settings, or `/help`) for:
 
 - Your expenses, categories, payment methods, and settings are saved **in this browser on this device** (the browser’s local storage). There is **no finvik account** and no cloud sync of your money data.
 - Optional AI features (smart categories and Ask finvik) run **locally**. Spending details are not sent to a remote AI service. Ask finvik’s model files are downloaded once from public model hosts; that download does not include your expenses.
-- **If you clear this site’s browser data**, or use another browser / device / profile, your saved data can disappear from that place. Use **Settings → Export JSON** for a full backup (expenses, categories, payment methods, and settings). Export CSV is expenses only. Restore later with Import JSON.
+- **If you clear this site’s browser data**, or use another browser / device / profile, your saved data can disappear from that place. Use **Settings → Export JSON** for a full backup (expenses, categories, payment methods, and settings). Export CSV is expenses only. Restore later with Import JSON backup.
 - Private Mode only hides amounts on screen; it does not encrypt or move your data.
 
 ---
@@ -150,7 +161,7 @@ finvik itself is free to use at the link above. Optional model downloads use you
 Yes — in the mobile browser, or installed to the home screen / dock as described above.
 
 **What if I change phones or clear my browser?**  
-Export a backup from Settings first, then Import JSON on the new setup.
+Export a backup from Settings first, then Import JSON backup on the new setup.
 
 ---
 
@@ -166,5 +177,7 @@ npm run typecheck
 npm test            # Vitest
 npm run test:watch
 ```
+
+Transaction import format: [docs/import-format.md](docs/import-format.md). Sample file: [docs/examples/finvik-import-sample.json](docs/examples/finvik-import-sample.json).
 
 Stack: Vite, React, TypeScript, Tailwind CSS, Zustand, Recharts, driver.js, with optional on-device models via Transformers.js and WebLLM.
