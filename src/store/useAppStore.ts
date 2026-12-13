@@ -12,6 +12,7 @@ interface AppStore {
   // Actions
   loadAll: () => void;
   addExpense: (expense: Omit<Expense, 'id' | 'createdAt'>) => void;
+  addExpenses: (items: Omit<Expense, 'id' | 'createdAt'>[]) => void;
   updateExpense: (id: string, expense: Omit<Expense, 'id' | 'createdAt'>) => void;
   deleteExpense: (id: string) => void;
   deleteExpenses: (ids: string[]) => void;
@@ -103,6 +104,19 @@ export const useAppStore = create<AppStore>((set, get) => ({
       createdAt: new Date().toISOString(),
     };
     const expenses = [expense, ...get().expenses];
+    storageService.saveExpenses(expenses);
+    set({ expenses });
+  },
+
+  addExpenses: (items) => {
+    if (items.length === 0) return;
+    const now = new Date().toISOString();
+    const created = items.map(item => ({
+      ...item,
+      id: uuidv4(),
+      createdAt: now,
+    }));
+    const expenses = [...created, ...get().expenses];
     storageService.saveExpenses(expenses);
     set({ expenses });
   },

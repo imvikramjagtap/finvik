@@ -15,6 +15,7 @@ import {
 import type { Category, PaymentMode } from '@/types';
 import OnDeviceAiSection from '@/components/settings/OnDeviceAiSection';
 import AskFinvikSection from '@/components/settings/AskFinvikSection';
+import ImportTransactionsDialog from '@/components/settings/ImportTransactionsDialog';
 
 const settingsSchema = z.object({
   monthlySalary: z.number().min(1, 'Salary must be positive'),
@@ -59,6 +60,7 @@ export default function Settings() {
   const { format } = useMoney();
 
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [showImportTransactions, setShowImportTransactions] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<
     | { kind: 'category'; id: string; name: string; usage: number }
     | { kind: 'payment'; id: string; name: string; usage: number }
@@ -422,11 +424,27 @@ export default function Settings() {
           </div>
           <label className="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-violet-500/30 text-sm text-violet-400 hover:bg-violet-500/10 transition-all cursor-pointer">
             <Upload className="w-4 h-4" />
-            Import JSON
+            Import JSON backup
             <input type="file" accept=".json" className="hidden" onChange={handleImport} />
           </label>
+          <button
+            type="button"
+            onClick={() => setShowImportTransactions(true)}
+            className="flex w-full items-center justify-center gap-2 py-2.5 rounded-xl border border-cyan-500/30 text-sm text-cyan-400 hover:bg-cyan-500/10 transition-all"
+          >
+            <Upload className="w-4 h-4" />
+            Import transactions
+          </button>
+          <p className="text-[11px] text-[hsl(215,20%,45%)]">
+            Backup import replaces all data. Transaction import merges expense rows from a finvikImport JSON file and never wipes existing entries.
+          </p>
         </div>
       </div>
+
+      <ImportTransactionsDialog
+        open={showImportTransactions}
+        onClose={() => setShowImportTransactions(false)}
+      />
 
       {/* Danger Zone */}
       <div className="rounded-2xl border border-red-500/20 bg-red-500/5 p-6 animate-fade-in">
