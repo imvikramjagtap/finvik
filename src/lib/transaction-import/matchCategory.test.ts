@@ -38,13 +38,20 @@ describe('matchCategoryByName', () => {
     expect(matchCategoryByName('', DEFAULT_CATEGORIES).source).toBe('none');
     expect(matchCategoryByName(undefined, DEFAULT_CATEGORIES).source).toBe('none');
   });
+
+  it('does not crash on Object.prototype property names', () => {
+    expect(() => matchCategoryByName('constructor', DEFAULT_CATEGORIES)).not.toThrow();
+    expect(() => matchCategoryByName('__proto__', DEFAULT_CATEGORIES)).not.toThrow();
+    expect(() => matchCategoryByName('toString', DEFAULT_CATEGORIES)).not.toThrow();
+    expect(matchCategoryByName('constructor', DEFAULT_CATEGORIES).source).toBe('none');
+  });
 });
 
 describe('resolveFallbackCategory', () => {
-  it('falls back to the first category when Other is missing', () => {
+  it('leaves category unset when Other is missing (does not pick Housing)', () => {
     const result = resolveFallbackCategory(DEFAULT_CATEGORIES);
-    expect(result.source).toBe('fallback');
-    expect(result.categoryId).toBe(DEFAULT_CATEGORIES[0].id);
+    expect(result.source).toBe('none');
+    expect(result.categoryId).toBeNull();
   });
 
   it('prefers an Other category when present', () => {
@@ -53,6 +60,7 @@ describe('resolveFallbackCategory', () => {
       { id: 'cat_other', name: 'Other', budgetType: 'Want' as const },
     ];
     const result = resolveFallbackCategory(cats);
+    expect(result.source).toBe('fallback');
     expect(result.categoryId).toBe('cat_other');
   });
 });

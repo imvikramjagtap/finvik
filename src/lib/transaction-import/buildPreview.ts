@@ -86,6 +86,10 @@ function resolvePayment(
   };
 }
 
+function isNonInr(tx: ImportTransactionV1): boolean {
+  return Boolean(tx.currency && tx.currency !== 'INR');
+}
+
 /**
  * Build a preview of how each valid import row would merge into existing data.
  * Nothing is written — the UI confirms before calling applyImport.
@@ -106,10 +110,9 @@ export async function buildImportPreview(
 
   for (const { index, transaction } of validTransactions) {
     const issues = issuesByIndex.get(index) ?? [];
-    const currencyWarning =
-      transaction.currency && transaction.currency !== 'INR'
-        ? `Currency ${transaction.currency} will be treated as INR`
-        : undefined;
+    const currencyWarning = isNonInr(transaction)
+      ? `Currency ${transaction.currency} will be treated as INR`
+      : undefined;
 
     if (transaction.type === 'income') {
       rows.push({
@@ -150,10 +153,18 @@ export async function buildImportPreview(
       continue;
     }
 
-    const [category, payment] = await Promise.all([
-      resolveCategory(transaction, options.categories, options.expenses, options),
-      Promise.resolve(resolvePayment(transaction, options.paymentModes)),
-    ]);
+    const category = await resolveCategory(
+      transaction,
+      options.categories,
+      options.expenses,
+      options
+    );
+    const payment = resolvePayment(transaction, options.paymentModes);
+
+    const needsCategoryPick = !category.categoryId;
+    if (needsCategoryPick) {
+      issues.push('Pick a category before importing this row.');
+    }
 
     const likely = findLikelyDuplicate(transaction, options.expenses);
     if (likely) {
@@ -166,19 +177,21 @@ export async function buildImportPreview(
         ...payment,
         currencyWarning,
         likelyDuplicateExpenseId: likely.id,
-        issues: [
-          ...issues,
-          `Looks like an existing entry on ${likely.date} for ₹${likely.amount}${likely.merchant || likely.description ? ` (${likely.merchant || likely.description})` : ''}`,
-        ],
+        likelyDuplicateAmount: likely.amount,
+        likelyDuplicateLabel: likely.merchant || likely.description || undefined,
+        issues: [...issues, `Looks like an existing entry on ${likely.date}`],
       });
       continue;
     }
+
+    // Non-INR and missing category stay unchecked until the user confirms.
+    const include = !isNonInr(transaction) && !needsCategoryPick;
 
     rows.push({
       index,
       transaction,
       disposition: 'add',
-      include: true,
+      include,
       ...category,
       ...payment,
       currencyWarning,

@@ -46,8 +46,7 @@ export type PreviewDisposition =
   | 'add'
   | 'skip_duplicate_id'
   | 'skip_likely_duplicate'
-  | 'skip_income'
-  | 'skip_invalid';
+  | 'skip_income';
 
 export interface PreviewRow {
   /** Stable key for React lists (row index in the source file). */
@@ -65,6 +64,9 @@ export interface PreviewRow {
   currencyWarning?: string;
   /** Existing expense id when a likely duplicate was found. */
   likelyDuplicateExpenseId?: string;
+  /** Amount on the likely-duplicate expense — format in the UI (Private Mode). */
+  likelyDuplicateAmount?: number;
+  likelyDuplicateLabel?: string;
   issues: string[];
 }
 
@@ -82,6 +84,5 @@ export interface ImportSummary {
   skippedDuplicateId: number;
   skippedLikelyDuplicate: number;
   skippedIncome: number;
-  skippedInvalid: number;
   skippedByUser: number;
 }

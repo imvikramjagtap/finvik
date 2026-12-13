@@ -9,6 +9,7 @@ import {
   buildImportPreview,
   parseFinvikImport,
   previewRowsToExpenseDrafts,
+  rowsMissingCategory,
   summarizeImport,
   type ImportSummary,
   type PreviewRow,
@@ -63,7 +64,7 @@ export default function ImportTransactionsDialog({ open, onClose }: Props) {
 
 function ImportTransactionsDialogBody({ onClose }: { onClose: () => void }) {
   const { expenses, categories, paymentModes, addExpenses } = useAppStore();
-  const { privateMode } = useMoney();
+  const { format } = useMoney();
 
   const [stage, setStage] = useState<Stage>('input');
   const [pasteText, setPasteText] = useState('');
@@ -85,7 +86,8 @@ function ImportTransactionsDialogBody({ onClose }: { onClose: () => void }) {
   const counts = useMemo(() => {
     const willAdd = rows.filter(r => r.include).length;
     const skipped = rows.length - willAdd;
-    return { willAdd, skipped };
+    const missingCategory = rowsMissingCategory(rows).length;
+    return { willAdd, skipped, missingCategory };
   }, [rows]);
 
   async function processJsonText(text: string) {
@@ -282,8 +284,15 @@ function ImportTransactionsDialogBody({ onClose }: { onClose: () => void }) {
 
                   <p className="text-xs text-[hsl(215,20%,45%)]">
                     Income rows are skipped (finvik stores monthly income in Settings, not as individual entries).
-                    Likely duplicates default to skip — turn them on to keep both.
+                    Likely duplicates and non-INR rows default to skip — turn them on to keep.
+                    Rows without a matched category need a pick before import.
                   </p>
+                  {counts.missingCategory > 0 && (
+                    <p className="text-xs text-amber-400">
+                      {counts.missingCategory} included row
+                      {counts.missingCategory === 1 ? '' : 's'} still need a category.
+                    </p>
+                  )}
 
                   <div className="space-y-3">
                     {rows.map(row => {
@@ -311,10 +320,7 @@ function ImportTransactionsDialogBody({ onClose }: { onClose: () => void }) {
                                 </span>
                               </div>
                               <p className="text-xs text-[hsl(215,20%,45%)] mt-1">
-                                {row.transaction.date} ·{' '}
-                                {privateMode
-                                  ? '••••'
-                                  : `₹${row.transaction.amount.toLocaleString('en-IN')}`}
+                                {row.transaction.date} · {format(row.transaction.amount)}
                                 {row.transaction.type === 'income' ? ' · income' : ''}
                                 {' · '}
                                 <span className="font-mono">{row.transaction.id}</span>
@@ -345,16 +351,29 @@ function ImportTransactionsDialogBody({ onClose }: { onClose: () => void }) {
                                 </span>
                                 <select
                                   value={row.categoryId ?? ''}
-                                  onChange={e =>
+                                  onChange={e => {
+                                    const nextId = e.target.value || null;
+                                    const nextName =
+                                      categories.find(c => c.id === nextId)?.name ?? '(pick a category)';
                                     updateRow(row.index, {
-                                      categoryId: e.target.value || null,
-                                      categoryMatchLabel:
-                                        categories.find(c => c.id === e.target.value)?.name ?? '(none)',
-                                      categoryMatchSource: 'exact',
-                                    })
-                                  }
-                                  className="w-full bg-app-card border border-app-border rounded-lg px-2 py-2 text-sm text-app-fg focus:outline-none focus:ring-2 focus:ring-violet-500/50"
+                                      categoryId: nextId,
+                                      categoryMatchLabel: nextName,
+                                      categoryMatchSource: nextId ? 'exact' : 'none',
+                                      issues: row.issues.filter(
+                                        msg => msg !== 'Pick a category before importing this row.'
+                                      ).concat(
+                                        nextId ? [] : ['Pick a category before importing this row.']
+                                      ),
+                                    });
+                                  }}
+                                  className={cn(
+                                    'w-full bg-app-card border rounded-lg px-2 py-2 text-sm text-app-fg focus:outline-none focus:ring-2 focus:ring-violet-500/50',
+                                    row.include && !row.categoryId
+                                      ? 'border-amber-500/50'
+                                      : 'border-app-border'
+                                  )}
                                 >
+                                  <option value="">Select category…</option>
                                   {categories.map(cat => (
                                     <option key={cat.id} value={cat.id}>
                                       {cat.name}
@@ -391,10 +410,18 @@ function ImportTransactionsDialogBody({ onClose }: { onClose: () => void }) {
                             </div>
                           )}
 
-                          {(row.issues.length > 0 || row.currencyWarning) && (
+                          {(row.issues.length > 0 ||
+                            row.currencyWarning ||
+                            row.likelyDuplicateAmount != null) && (
                             <ul className="space-y-0.5">
                               {row.currencyWarning && (
                                 <li className="text-[11px] text-amber-400">{row.currencyWarning}</li>
+                              )}
+                              {row.likelyDuplicateAmount != null && (
+                                <li className="text-[11px] text-[hsl(215,20%,45%)]">
+                                  Existing amount {format(row.likelyDuplicateAmount)}
+                                  {row.likelyDuplicateLabel ? ` (${row.likelyDuplicateLabel})` : ''}
+                                </li>
                               )}
                               {row.issues.map(issue => (
                                 <li key={issue} className="text-[11px] text-[hsl(215,20%,45%)]">
@@ -458,9 +485,14 @@ function ImportTransactionsDialogBody({ onClose }: { onClose: () => void }) {
               </button>
               <button
                 type="button"
-                disabled={building || counts.willAdd === 0}
+                disabled={building || counts.willAdd === 0 || counts.missingCategory > 0}
                 onClick={handleConfirm}
                 className="flex-1 min-h-11 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white text-sm font-semibold transition-colors"
+                title={
+                  counts.missingCategory > 0
+                    ? 'Pick a category for every included row before importing'
+                    : undefined
+                }
               >
                 Import {counts.willAdd > 0 ? counts.willAdd : ''}
               </button>

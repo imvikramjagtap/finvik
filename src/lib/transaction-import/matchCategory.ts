@@ -5,64 +5,66 @@ import type { CategoryMatchSource } from './types';
  * Free-text labels from external tools → finvik category name hints.
  * Keys and values are matched case-insensitively.
  */
-export const CATEGORY_ALIASES: Record<string, string[]> = {
-  'food & dining': ['Dining Out', 'Food'],
-  'food and dining': ['Dining Out', 'Food'],
-  food: ['Dining Out', 'Food'],
-  dining: ['Dining Out'],
-  'dining out': ['Dining Out'],
-  restaurants: ['Dining Out'],
-  restaurant: ['Dining Out'],
-  meals: ['Dining Out'],
-  groceries: ['Groceries'],
-  grocery: ['Groceries'],
-  supermarket: ['Groceries'],
-  transport: ['Transport'],
-  transportation: ['Transport'],
-  transit: ['Transport'],
-  commute: ['Transport'],
-  cab: ['Transport'],
-  taxi: ['Transport'],
-  fuel: ['Transport'],
-  petrol: ['Transport'],
-  healthcare: ['Healthcare'],
-  health: ['Healthcare'],
-  medical: ['Healthcare'],
-  medicine: ['Healthcare'],
-  pharmacy: ['Healthcare'],
-  insurance: ['Insurance'],
-  housing: ['Housing & Utilities'],
-  utilities: ['Housing & Utilities'],
-  'housing & utilities': ['Housing & Utilities'],
-  bills: ['Housing & Utilities'],
-  rent: ['Housing & Utilities'],
-  electricity: ['Housing & Utilities'],
-  entertainment: ['Entertainment'],
-  fun: ['Entertainment'],
-  movies: ['Entertainment'],
-  shopping: ['Shopping'],
-  retail: ['Shopping'],
-  clothes: ['Shopping'],
-  travel: ['Travel'],
-  vacation: ['Travel'],
-  flights: ['Travel'],
-  hotels: ['Travel'],
-  subscriptions: ['Subscriptions'],
-  subscription: ['Subscriptions'],
-  subs: ['Subscriptions'],
-  saas: ['Subscriptions'],
-  investments: ['Investments'],
-  investing: ['Investments'],
-  stocks: ['Investments'],
-  'emergency fund': ['Emergency Fund'],
-  emergency: ['Emergency Fund'],
-  retirement: ['Retirement'],
-  pension: ['Retirement'],
-  other: ['Other', 'Uncategorized'],
-  uncategorized: ['Other', 'Uncategorized'],
-  misc: ['Other', 'Uncategorized'],
-  miscellaneous: ['Other', 'Uncategorized'],
-};
+export const CATEGORY_ALIAS_ENTRIES: Array<[string, string[]]> = [
+  ['food & dining', ['Dining Out', 'Food']],
+  ['food and dining', ['Dining Out', 'Food']],
+  ['food', ['Dining Out', 'Food']],
+  ['dining', ['Dining Out']],
+  ['dining out', ['Dining Out']],
+  ['restaurants', ['Dining Out']],
+  ['restaurant', ['Dining Out']],
+  ['meals', ['Dining Out']],
+  ['groceries', ['Groceries']],
+  ['grocery', ['Groceries']],
+  ['supermarket', ['Groceries']],
+  ['transport', ['Transport']],
+  ['transportation', ['Transport']],
+  ['transit', ['Transport']],
+  ['commute', ['Transport']],
+  ['cab', ['Transport']],
+  ['taxi', ['Transport']],
+  ['fuel', ['Transport']],
+  ['petrol', ['Transport']],
+  ['healthcare', ['Healthcare']],
+  ['health', ['Healthcare']],
+  ['medical', ['Healthcare']],
+  ['medicine', ['Healthcare']],
+  ['pharmacy', ['Healthcare']],
+  ['insurance', ['Insurance']],
+  ['housing', ['Housing & Utilities']],
+  ['utilities', ['Housing & Utilities']],
+  ['housing & utilities', ['Housing & Utilities']],
+  ['bills', ['Housing & Utilities']],
+  ['rent', ['Housing & Utilities']],
+  ['electricity', ['Housing & Utilities']],
+  ['entertainment', ['Entertainment']],
+  ['fun', ['Entertainment']],
+  ['movies', ['Entertainment']],
+  ['shopping', ['Shopping']],
+  ['retail', ['Shopping']],
+  ['clothes', ['Shopping']],
+  ['travel', ['Travel']],
+  ['vacation', ['Travel']],
+  ['flights', ['Travel']],
+  ['hotels', ['Travel']],
+  ['subscriptions', ['Subscriptions']],
+  ['subscription', ['Subscriptions']],
+  ['subs', ['Subscriptions']],
+  ['saas', ['Subscriptions']],
+  ['investments', ['Investments']],
+  ['investing', ['Investments']],
+  ['stocks', ['Investments']],
+  ['emergency fund', ['Emergency Fund']],
+  ['emergency', ['Emergency Fund']],
+  ['retirement', ['Retirement']],
+  ['pension', ['Retirement']],
+  ['other', ['Other', 'Uncategorized']],
+  ['uncategorized', ['Other', 'Uncategorized']],
+  ['misc', ['Other', 'Uncategorized']],
+  ['miscellaneous', ['Other', 'Uncategorized']],
+];
+
+export const CATEGORY_ALIASES = new Map<string, string[]>(CATEGORY_ALIAS_ENTRIES);
 
 export interface CategoryMatchResult {
   categoryId: string | null;
@@ -87,13 +89,9 @@ function findPartial(categories: Category[], name: string): Category | undefined
   });
 }
 
-function findFallbackCategory(categories: Category[]): Category | undefined {
-  return (
-    findByName(categories, 'Other') ||
-    findByName(categories, 'Uncategorized') ||
-    findPartial(categories, 'other') ||
-    categories[0]
-  );
+/** Only an explicit Other / Uncategorized category — never invent one or pick Housing. */
+function findOtherCategory(categories: Category[]): Category | undefined {
+  return findByName(categories, 'Other') || findByName(categories, 'Uncategorized');
 }
 
 /**
@@ -114,7 +112,7 @@ export function matchCategoryByName(
     return { categoryId: exact.id, label: exact.name, source: 'exact' };
   }
 
-  const aliases = CATEGORY_ALIASES[normalize(trimmed)];
+  const aliases = CATEGORY_ALIASES.get(normalize(trimmed));
   if (aliases) {
     for (const hint of aliases) {
       const hit = findByName(categories, hint) || findPartial(categories, hint);
@@ -132,11 +130,15 @@ export function matchCategoryByName(
   return { categoryId: null, label: trimmed, source: 'none' };
 }
 
-/** Last-resort category when name match and smart suggestion both miss. */
+/**
+ * Last resort after name match and smart suggestion both miss.
+ * Returns Other/Uncategorized only when the user already has that category;
+ * otherwise leaves the category unset so the preview requires a pick.
+ */
 export function resolveFallbackCategory(categories: Category[]): CategoryMatchResult {
-  const fallback = findFallbackCategory(categories);
-  if (!fallback) {
-    return { categoryId: null, label: '(none)', source: 'none' };
+  const other = findOtherCategory(categories);
+  if (!other) {
+    return { categoryId: null, label: '(pick a category)', source: 'none' };
   }
-  return { categoryId: fallback.id, label: fallback.name, source: 'fallback' };
+  return { categoryId: other.id, label: other.name, source: 'fallback' };
 }

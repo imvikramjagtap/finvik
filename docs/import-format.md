@@ -53,7 +53,7 @@ This is **not** the full backup format (`Import JSON backup`). Transaction impor
 1. **Validate** — bad file structure fails the whole import; bad rows are reported and skipped while valid rows continue.
 2. **Preview** — nothing is written until you confirm. You see adds, skipped duplicates, income skips, and category/payment matching.
 3. **Dedupe** — rows whose `id` was already imported are skipped. Rows with the same date, amount, and merchant as an existing expense are flagged as likely duplicates (default skip; you can keep them).
-4. **Categories** — case-insensitive name match, then aliases (e.g. `Food & Dining` → Dining Out), then on-device smart suggestion when available, else a fallback (`Other` / `Uncategorized` if you created one, otherwise the first category). You can change the category per row in the preview.
+4. **Categories** — case-insensitive name match, then aliases (e.g. `Food & Dining` → Dining Out), then on-device smart suggestion when available, else `Other` / `Uncategorized` only if you already created that category. Otherwise the category stays unset and you must pick one in the preview before that row can import. Categories are never auto-created.
 5. **Payment methods** — same style of matching; unmatched rows use UPI when present, otherwise the first payment mode.
 6. **Income** — finvik only stores a monthly salary in Settings, not individual income entries. Income rows are skipped in the preview.
 

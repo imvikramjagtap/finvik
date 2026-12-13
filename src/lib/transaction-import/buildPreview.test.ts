@@ -107,6 +107,9 @@ describe('buildImportPreview', () => {
     expect(rows[0].disposition).toBe('skip_likely_duplicate');
     expect(rows[0].include).toBe(false);
     expect(rows[0].likelyDuplicateExpenseId).toBe('e1');
+    expect(rows[0].likelyDuplicateAmount).toBe(249.5);
+    expect(rows[0].likelyDuplicateLabel).toBe('Swiggy');
+    expect(rows[0].issues.some(msg => msg.includes('₹'))).toBe(false);
   });
 
   it('uses smart suggestion when category label is missing', async () => {
@@ -133,6 +136,64 @@ describe('buildImportPreview', () => {
 
     expect(rows[0].categoryId).toBe('cat_3');
     expect(rows[0].categoryMatchSource).toBe('smart');
+  });
+
+  it('leaves category unset when label and smart suggestion both miss', async () => {
+    const rows = await buildImportPreview(
+      [
+        {
+          index: 0,
+          transaction: {
+            id: 'upi:unknown',
+            type: 'expense',
+            date: '2026-12-07',
+            amount: 42,
+            merchant: 'Acme Widget Co',
+            category: 'Orbital Widgets',
+          },
+        },
+      ],
+      {
+        expenses: [],
+        categories: DEFAULT_CATEGORIES,
+        paymentModes: DEFAULT_PAYMENT_MODES,
+        aiReady: false,
+      }
+    );
+
+    expect(rows[0].categoryId).toBeNull();
+    expect(rows[0].include).toBe(false);
+    expect(rows[0].issues.some(msg => /pick a category/i.test(msg))).toBe(true);
+  });
+
+  it('leaves non-INR rows unchecked by default', async () => {
+    const rows = await buildImportPreview(
+      [
+        {
+          index: 0,
+          transaction: {
+            id: 'usd:1',
+            type: 'expense',
+            date: '2026-12-06',
+            amount: 20,
+            currency: 'USD',
+            merchant: 'Cafe',
+            category: 'Dining Out',
+            paymentMethod: 'UPI',
+          },
+        },
+      ],
+      {
+        expenses: [],
+        categories: DEFAULT_CATEGORIES,
+        paymentModes: DEFAULT_PAYMENT_MODES,
+        aiReady: false,
+      }
+    );
+
+    expect(rows[0].disposition).toBe('add');
+    expect(rows[0].include).toBe(false);
+    expect(rows[0].currencyWarning).toMatch(/USD/);
   });
 });
 

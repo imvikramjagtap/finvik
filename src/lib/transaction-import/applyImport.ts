@@ -40,7 +40,6 @@ export function summarizeImport(rows: PreviewRow[], addedCount: number): ImportS
   let skippedDuplicateId = 0;
   let skippedLikelyDuplicate = 0;
   let skippedIncome = 0;
-  let skippedInvalid = 0;
   let skippedByUser = 0;
 
   for (const row of rows) {
@@ -52,21 +51,12 @@ export function summarizeImport(rows: PreviewRow[], addedCount: number): ImportS
       skippedIncome += 1;
       continue;
     }
-    if (row.disposition === 'skip_invalid') {
-      skippedInvalid += 1;
-      continue;
-    }
-    if (row.disposition === 'skip_likely_duplicate' && !row.include) {
-      skippedLikelyDuplicate += 1;
+    if (row.disposition === 'skip_likely_duplicate') {
+      if (!row.include) skippedLikelyDuplicate += 1;
       continue;
     }
     if (row.disposition === 'add' && !row.include) {
       skippedByUser += 1;
-      continue;
-    }
-    if (row.disposition === 'skip_likely_duplicate' && row.include) {
-      // counted in added
-      continue;
     }
   }
 
@@ -75,7 +65,11 @@ export function summarizeImport(rows: PreviewRow[], addedCount: number): ImportS
     skippedDuplicateId,
     skippedLikelyDuplicate,
     skippedIncome,
-    skippedInvalid,
     skippedByUser,
   };
+}
+
+/** Included rows that still need a category before import can proceed. */
+export function rowsMissingCategory(rows: PreviewRow[]): PreviewRow[] {
+  return rows.filter(row => row.include && !row.categoryId);
 }
